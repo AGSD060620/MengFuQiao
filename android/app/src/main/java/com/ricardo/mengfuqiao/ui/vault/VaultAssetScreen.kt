@@ -104,7 +104,7 @@ fun assetTypeIcon(type: AssetType): ImageVector = when (type) {
 
 private fun parseColorHex(hex: String): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }
-        .getOrDefault(Color(0xFF8E8E93))
+        .getOrDefault(Color(0xFF5D5D5D))
 
 private sealed interface AssetEditorState {
     data class New(val type: AssetType) : AssetEditorState
@@ -143,20 +143,37 @@ fun VaultAssetScreen(
     val detailAsset = detailId?.let { id -> assets.find { it.id == id } }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.linearGradient(
-                listOf(Color(0xFFFFFFFF), Color(0xFFF4F4F4), Color(0xFFEDEDED))
-            )
-        )
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    "保险库",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    "资产 ${assets.size} 项 · 动态密钥 ${totps.size} 个",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // 阶段6：保险库资产 / 动态密钥 分段切换（动态密钥独立列表不混杂）
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.55f))
-                    .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(16.dp)
+                    )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -211,8 +228,8 @@ fun VaultAssetScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             )
 
             Row(
@@ -408,11 +425,11 @@ private fun AssetFilterChip(label: String, selected: Boolean, onClick: () -> Uni
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.surfaceContainer
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = 0.9f),
+                MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)
@@ -442,13 +459,11 @@ private fun AssetCard(
             .clickable(onClick = onClick)
             .border(
                 1.dp,
-                Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f))
-                ),
+MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(20.dp)
             ),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(

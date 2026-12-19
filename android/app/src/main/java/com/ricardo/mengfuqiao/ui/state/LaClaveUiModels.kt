@@ -1,5 +1,6 @@
 package com.ricardo.mengfuqiao.ui.state
 
+import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.data.vault.CategoryInfo
@@ -77,6 +78,8 @@ data class LaClaveUiState(
     val settings: AppSettings = AppSettings(),
     val activeTab: MainTab = MainTab.HOME,
     val notes: List<PassNoteDto> = emptyList(),
+    /** 阶段7 自动填充关联（解锁态内存；锁定态为空） */
+    val associations: List<AssociationRecord> = emptyList(),
     /** 阶段4 分类列表（含空分类；锁定态为空） */
     val categories: List<CategoryInfo> = emptyList(),
     val visiblePasswordIds: Set<Long> = emptySet(),

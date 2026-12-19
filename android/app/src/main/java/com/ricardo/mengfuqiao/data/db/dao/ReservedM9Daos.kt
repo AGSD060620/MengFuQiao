@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
-import com.ricardo.mengfuqiao.data.db.entities.PasskeyCredentialEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
 
 /**
@@ -96,15 +95,4 @@ interface VaultEntryUriDao {
     }
 }
 
-/**
- * M9+ CredentialProviderService 预留 DAO 接口（M8 不调用）
- */
-@Dao
-interface PasskeyCredentialDao {
-    @Query("SELECT * FROM passkey_credentials WHERE rpId = :rpId")
-    suspend fun findByRpId(rpId: String): List<PasskeyCredentialEntity>
-
-    @Upsert
-    suspend fun upsertCredential(credential: PasskeyCredentialEntity)
-}
 

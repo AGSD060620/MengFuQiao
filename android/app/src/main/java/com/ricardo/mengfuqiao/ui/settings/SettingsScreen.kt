@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
+import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.ui.components.LaClaveSegmentedControl
 import com.ricardo.mengfuqiao.ui.components.LaClaveSwitch
@@ -93,8 +95,16 @@ fun SettingsScreen(
     onToggleBiometric: (Boolean) -> Unit = {},
     onOpenChangeMasterPassword: () -> Unit = {},
     onBeforeExternalJump: () -> Unit,
-    onShowAlert: (String, Boolean) -> Unit
+    onShowAlert: (String, Boolean) -> Unit,
+    // 阶段7 应用关联管理
+    loginNotes: List<PassNoteDto> = emptyList(),
+    associations: List<AssociationRecord> = emptyList(),
+    onAddAssociation: (Long, String, Int?) -> Unit = { _, _, _ -> },
+    onUpdateAssociation: (Long, Long, String, Int?) -> Unit = { _, _, _, _ -> },
+    onRemoveAssociation: (Long) -> Unit = {},
+    onClearAutoLearnedAssociations: () -> Unit = {}
 ) {
+    var showAssociationManager by remember { mutableStateOf(false) }
     val isDark = settings.themeMode == "dark"
     val dimens = LocalLaClaveDimens.current
     val context = LocalContext.current
@@ -378,6 +388,18 @@ fun SettingsScreen(
                     },
                     onCheckedChange = { v -> onUpdateSettings { it.copy(autofillCompatBrowserSaveEnabled = v) } }
                 )
+                SettingsDivider(isDark)
+                SettingActionRow(
+                    Icons.Rounded.Link,
+                    Color(0xFF9575CD),
+                    "应用关联管理",
+                    if (associations.isEmpty()) {
+                        "查看 / 编辑 / 解除应用与网址关联"
+                    } else {
+                        "${associations.size} 条关联 · 查看 / 编辑 / 解除"
+                    },
+                    isDark
+                ) { showAssociationManager = true }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -456,6 +478,18 @@ fun SettingsScreen(
                 Text("Tun & PaMa AG", fontSize = exemptDimens.textXs, fontWeight = LaClaveBoldWeight, color = mutedColor)
             }
         }
+    }
+
+    if (showAssociationManager) {
+        AssociationManagerSheet(
+            notes = loginNotes,
+            associations = associations,
+            onDismiss = { showAssociationManager = false },
+            onAdd = onAddAssociation,
+            onUpdate = onUpdateAssociation,
+            onRemove = onRemoveAssociation,
+            onClearAutoLearned = onClearAutoLearnedAssociations
+        )
     }
 }
 

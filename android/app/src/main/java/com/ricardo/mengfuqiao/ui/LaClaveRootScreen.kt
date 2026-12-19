@@ -90,6 +90,7 @@ fun LaClaveRootScreen(
     appVersion: String,
     onRequestBiometric: () -> Unit,
     onRequestEnableBiometric: () -> Unit = {},
+    onRequestBiometricReauth: () -> Unit = {},
     onRequestCreateExportFile: (String) -> Unit,
     onRequestOpenImportFile: () -> Unit,
     onExitApp: () -> Unit
@@ -226,14 +227,14 @@ fun LaClaveRootScreen(
                                         onCopyAccount = { note ->
                                             viewModel.copySensitive(
                                                 context, note.account,
-                                                "账号已复制，60 秒后自动清除",
+                                                "账号已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
                                                 markSensitive = false, noteId = note.id
                                             )
                                         },
                                         onCopyPassword = { note ->
                                             viewModel.copySensitive(
                                                 context, note.password.orEmpty(),
-                                                "密码已复制，60 秒后自动清除",
+                                                "密码已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
                                                 noteId = note.id
                                             )
                                         },
@@ -265,7 +266,7 @@ fun LaClaveRootScreen(
                                         onCopyHistory = { note, entry ->
                                             viewModel.copySensitive(
                                                 context, entry.password,
-                                                "历史密码已复制，60 秒后自动清除",
+                                                "历史密码已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
                                                 noteId = note.id
                                             )
                                         }
@@ -286,7 +287,7 @@ fun LaClaveRootScreen(
                                         onCopyField = { asset, label, value ->
                                             viewModel.copySensitive(
                                                 context, value,
-                                                "$label 已复制，60 秒后自动清除",
+                                                "$label 已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
                                                 noteId = asset.id
                                             )
                                         },
@@ -303,7 +304,7 @@ fun LaClaveRootScreen(
                                         onCopyTotpCode = { item, code ->
                                             viewModel.copySensitive(
                                                 context, code,
-                                                "验证码已复制，60 秒后自动清除",
+                                                "验证码已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
                                                 noteId = item.id
                                             )
                                         }
@@ -312,7 +313,7 @@ fun LaClaveRootScreen(
                                     MainTab.SETTINGS -> SettingsScreen(
                                         settings = state.settings,
                                         onUpdateSettings = viewModel::updateSettings,
-                                        onOpenExport = { viewModel.openCryptoDialog(CryptoDialogMode.EXPORT) },
+                                        onOpenExport = { viewModel.openExportReauth() },
                                         onOpenImport = {
                                             viewModel.scanLatestBackupOrPickFile(context, onRequestOpenImportFile)
                                         },
@@ -343,7 +344,17 @@ fun LaClaveRootScreen(
                                         onUpdateAssociation = viewModel::updateAssociation,
                                         onRemoveAssociation = viewModel::removeAssociation,
                                         onClearAutoLearnedAssociations =
-                                            viewModel::clearAutoLearnedAssociations
+                                            viewModel::clearAutoLearnedAssociations,
+                                        allNotes = state.notes,
+                                        securityEvents = state.securityEvents,
+                                        vaultCreatedAt = state.vaultCreatedAt,
+                                        onOpenSecurityEntry = { entryId ->
+                                            viewModel.selectTab(MainTab.HOME)
+                                            viewModel.openEditor(entryId)
+                                        },
+                                        onSecurityCenterOpened = { detail ->
+                                            viewModel.refreshSecurityEvents(detail)
+                                        }
                                     )
                                 }
                             }
@@ -512,7 +523,9 @@ fun LaClaveRootScreen(
                     state = state.cryptoDialog,
                     isDark = isDark,
                     onDismiss = viewModel::closeCryptoDialog,
-                    onExportConfirm = { pwd -> viewModel.exportBackupToDocuments(context, pwd, onRequestCreateExportFile) },
+                    onExportConfirm = { pwd ->
+                        viewModel.prepareExportBackup(pwd, onRequestCreateExportFile)
+                    },
                     onImportConfirm = viewModel::executeImportBackup,
                     onSmartImportUseDiscovered = { viewModel.loadDiscoveredBackupAndPromptPassword(context) },
                     onSmartImportManualPick = {
@@ -522,7 +535,12 @@ fun LaClaveRootScreen(
                     onSmartConvertParse = viewModel::parseSmartConvert,
                     onSmartConvertBack = { viewModel.openCryptoDialog(CryptoDialogMode.SMART_CONVERT) },
                     onSmartConvertCommit = viewModel::confirmSmartConvertAppend,
-                    onShowAlert = { msg -> viewModel.showAlert(msg) }
+                    onShowAlert = { msg -> viewModel.showAlert(msg) },
+                    masterPasswordSet = state.masterPassword.isSet,
+                    biometricEnabled = state.biometric.enabled,
+                    onReauthMasterConfirm = viewModel::verifyMasterPasswordForExport,
+                    onReauthBiometric = onRequestBiometricReauth,
+                    onRestoreModeChange = viewModel::setRestoreMode
                 )
 
                 AboutDialog(

@@ -1,7 +1,6 @@
 package com.ricardo.mengfuqiao.data.backup
 
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -14,6 +13,10 @@ data class DiscoveredBackup(
     val uri: Uri
 )
 
+/**
+ * 旧版公共 Documents/LaClave 备份的只读发现（阶段8 起导出改走 SAF
+ * 由用户选择位置，不再写入公共目录；此处仅为恢复旧备份保留发现/读取）。
+ */
 object PublicBackupStorage {
 
     private const val RELATIVE_DIR = "Documents/LaClave/"
@@ -34,50 +37,6 @@ object PublicBackupStorage {
         val bIsNew = b.fileName.endsWith(EXT_LACLAVE, ignoreCase = true)
         if (aIsNew != bIsNew) return@Comparator if (aIsNew) 1 else -1
         a.fileName.compareTo(b.fileName)
-    }
-
-    fun saveBackupToDocuments(context: Context, fileName: String, content: String): Boolean {
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val resolver = context.contentResolver
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-                val selectionArgs = arrayOf(RELATIVE_DIR, fileName)
-                resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection, selectionArgs, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val existingId = cursor.getLong(0)
-                        val existingUri = ContentUris.withAppendedId(collection, existingId)
-                        resolver.delete(existingUri, null, null)
-                    }
-                }
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, BACKUP_MIME_TYPE)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_DIR)
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val uri = resolver.insert(collection, values) ?: return false
-                try {
-                    resolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                        it.write(content)
-                    } ?: return false
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                    true
-                } catch (e: Exception) {
-                    resolver.delete(uri, null, null)
-                    throw e
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-                val targetDir = File(docsDir, "LaClave")
-                if (!targetDir.exists() && !targetDir.mkdirs()) return false
-                File(targetDir, fileName).writeText(content, Charsets.UTF_8)
-                true
-            }
-        }.getOrDefault(false)
     }
 
     fun findLatestBackup(context: Context): DiscoveredBackup? {

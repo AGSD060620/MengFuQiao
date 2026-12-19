@@ -22,7 +22,13 @@ import com.ricardo.mengfuqiao.core.security.BiometricUnlockPolicy
 import com.ricardo.mengfuqiao.core.security.BiometricUnlockRoute
 import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
 import javax.crypto.Cipher
+import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
+import com.ricardo.mengfuqiao.core.security.SecurityEventSanitizer
+import com.ricardo.mengfuqiao.core.security.SecurityEventType
 import com.ricardo.mengfuqiao.data.backup.BackupCryptoService
+import com.ricardo.mengfuqiao.data.backup.BackupPrecheckResult
+import com.ricardo.mengfuqiao.data.backup.RestoreMode
+import com.ricardo.mengfuqiao.data.db.entities.SecurityEventEntity
 import com.ricardo.mengfuqiao.data.backup.PublicBackupStorage
 import com.ricardo.mengfuqiao.data.parser.SmartParagraphParser
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
@@ -52,6 +58,12 @@ sealed interface BiometricEnablePrep {
     data object Handled : BiometricEnablePrep
 }
 
+/** 阶段8 导出前指纹重新验证准备结果 */
+sealed interface BiometricReauthPrep {
+    data class CryptoReady(val cipher: Cipher) : BiometricReauthPrep
+    data object Handled : BiometricReauthPrep
+}
+
 class LaClaveViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = LaClaveApp.from(application)
@@ -62,6 +74,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
 
     private var alertJob: Job? = null
     private var pendingExportContent: String? = null
+    private var pendingExportItemCount: Int = 0
     private var hasCompletedFirstSetupCached = false
     private var hasActiveEntriesCached = false
 
@@ -119,13 +132,15 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     ),
                     biometric = it.biometric.copy(
                         enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED
-                    )
+                    ),
+                    vaultCreatedAt = meta?.createdAt ?: 0L
                 )
             }
         }
 
         viewModelScope.launch {
             prefsRepo.settingsFlow.collect { settings ->
+                autoLock.inactivityTimeoutSeconds = settings.autoLockSeconds
                 _uiState.update { it.copy(settings = settings) }
             }
         }
@@ -171,6 +186,62 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             hasDeviceWrap = meta?.wrappedDekByDevice != null && meta.wrappedDekByDeviceIv != null,
             hasBiometricKey = BiometricKeyManager.keyExists()
         )
+
+    /**
+     * 阶段9 安全事件记录：只记事件类型与非敏感计数 detail（写入前过滤），
+     * 绝不记录密码/密钥/验证码/解密内容。记录失败不阻断主流程。
+     */
+    fun recordSecurityEvent(type: SecurityEventType, detail: String = "") {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    db.vaultDao().insertSecurityEvent(
+                        SecurityEventEntity(
+                            type = type.name,
+                            detail = SecurityEventSanitizer.sanitizeDetail(detail),
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                    db.vaultDao().pruneSecurityEvents()
+                }
+            }
+        }
+    }
+
+    /** 加载最近安全事件供安全中心展示；scanDetail 非空时先记一次检测事件 */
+    fun refreshSecurityEvents(scanDetail: String? = null) {
+        viewModelScope.launch {
+            val records = runCatching {
+                withContext(Dispatchers.IO) {
+                    if (scanDetail != null) {
+                        db.vaultDao().insertSecurityEvent(
+                            SecurityEventEntity(
+                                type = SecurityEventType.SECURITY_SCAN.name,
+                                detail = SecurityEventSanitizer
+                                    .sanitizeDetail(scanDetail),
+                                createdAt = System.currentTimeMillis()
+                            )
+                        )
+                        db.vaultDao().pruneSecurityEvents()
+                    }
+                    db.vaultDao().getRecentSecurityEvents(100).map { row ->
+                        SecurityEventRecord(
+                            id = row.id,
+                            type = runCatching {
+                                SecurityEventType.valueOf(row.type)
+                            }.getOrNull(),
+                            typeName = row.type,
+                            detail = row.detail,
+                            createdAt = row.createdAt
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (_uiState.value.isAuthPassed) {
+                _uiState.update { it.copy(securityEvents = records) }
+            }
+        }
+    }
 
     /**
      * vault_meta 主密码包裹就绪后消除旧无认证路径：清除 DataStore key_wrap、
@@ -288,7 +359,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         authorizedCipher, wrapped, dekVersion
                     )
                 }
-                enterWithDek(dek)
+                enterWithDek(dek, SecurityEventType.UNLOCK_SUCCESS_BIOMETRIC)
             } catch (e: Exception) {
                 if (BiometricKeyManager.isKeyInvalidated(e)) {
                     onBiometricKeyInvalidated()
@@ -306,12 +377,20 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     fun onBiometricUnlockError(errorCode: Int) {
         pendingBiometricWrappedDek = null
         val kind = BiometricUnlockPolicy.mapBiometricErrorCode(errorCode)
+        if (kind != BiometricFailureKind.USER_CANCELLED &&
+            kind != BiometricFailureKind.NEGATIVE_BUTTON
+        ) {
+            recordSecurityEvent(
+                SecurityEventType.UNLOCK_FAILED, "method=biometric"
+            )
+        }
         showAlert(BiometricUnlockPolicy.fallbackMessage(kind), isBottom = true, durationMs = 3500L)
         openMasterPasswordVerify()
     }
 
     /** 密钥失效（指纹集变更）：清除绑定，主密码解锁后可重新启用 */
     private suspend fun onBiometricKeyInvalidated() {
+        recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
         clearBiometricBinding()
         // 失效后重新提示启用（覆盖此前的拒绝记录）
         prefsRepo.setBiometricEnablePromptDismissed(false)
@@ -436,6 +515,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         )
                     )
                 }
+                recordSecurityEvent(SecurityEventType.BIOMETRIC_ENABLED)
                 showAlert("指纹解锁已启用", isBottom = true)
             } catch (_: Exception) {
                 withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
@@ -483,6 +563,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             clearBiometricBinding()
             prefsRepo.setBiometricEnablePromptDismissed(true)
+            recordSecurityEvent(SecurityEventType.BIOMETRIC_DISABLED)
             showAlert("指纹解锁已停用", isBottom = true)
         }
     }
@@ -573,6 +654,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 if (dek == null) {
+                    recordSecurityEvent(
+                        SecurityEventType.UNLOCK_FAILED, "method=master"
+                    )
                     _uiState.update {
                         it.copy(
                             masterPassword = it.masterPassword.copy(
@@ -591,7 +675,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         )
                     )
                 }
-                if (enterWithDek(dek)) {
+                if (enterWithDek(dek, SecurityEventType.UNLOCK_SUCCESS_MASTER)) {
                     cleanupLegacyWrapIfMasterReady()
                     maybeOfferBiometricEnable()
                 }
@@ -662,6 +746,15 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 }
                 // vault_meta 就绪：立即清除旧 key_wrap 并删除旧 KEK，不留回滚
                 cleanupLegacyWrapIfMasterReady()
+                // 阶段9：记录强度评估结果与更新时间（不记录密码本身）
+                val strengthName = MasterPasswordEngine.evaluateStrength(password).name
+                prefsRepo.updateSettings {
+                    it.copy(
+                        masterStrengthName = strengthName,
+                        masterPasswordUpdatedAt = now
+                    )
+                }
+                recordSecurityEvent(SecurityEventType.MASTER_PASSWORD_SET)
                 showAlert("主密码已设置", isBottom = true)
                 if (wasPending && !_uiState.value.isAuthPassed) {
                     if (enterWithDek(dek)) maybeOfferBiometricEnable()
@@ -729,6 +822,15 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         )
                     )
                 }
+                val strengthName =
+                    MasterPasswordEngine.evaluateStrength(newPassword).name
+                prefsRepo.updateSettings {
+                    it.copy(
+                        masterStrengthName = strengthName,
+                        masterPasswordUpdatedAt = System.currentTimeMillis()
+                    )
+                }
+                recordSecurityEvent(SecurityEventType.MASTER_PASSWORD_CHANGED)
                 showAlert("主密码已修改", isBottom = true)
             } finally {
                 AesGcmCipher.wipe(oldPassword)
@@ -739,7 +841,10 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** 进入保险库；返回是否真正进入（迁移校验失败/待设置主密码时为 false） */
-    private suspend fun enterWithDek(dek: ByteArray): Boolean {
+    private suspend fun enterWithDek(
+        dek: ByteArray,
+        unlockEvent: SecurityEventType? = null
+    ): Boolean {
         // 迁移校验必须在 AAD 渐进重加密（改密文）之前完成
         val verifyOk = withContext(Dispatchers.IO) {
             MigrationGuard.verifyAfterUnlock(getApplication())
@@ -765,6 +870,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             return false
         }
         val notes = vaultRepo.unlockWithDek(dek)
+        if (unlockEvent != null) recordSecurityEvent(unlockEvent)
         val newDrawer = _uiState.value.isEditorOpen && _uiState.value.editingNoteId == null
         _uiState.update {
             it.copy(
@@ -774,7 +880,8 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 categories = vaultRepo.categories.value,
                 biometric = it.biometric.copy(
                     enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED
-                )
+                ),
+                vaultCreatedAt = meta?.createdAt ?: it.vaultCreatedAt
             )
         }
         autoLock.onUnlocked(newDrawer)
@@ -788,6 +895,10 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
      * 阶段3 起不再保留未保存草稿跨锁定恢复，安全优先）。
      */
     fun lockApp(isAutoLocked: Boolean) {
+        if (isAutoLocked && _uiState.value.isAuthPassed) {
+            recordSecurityEvent(SecurityEventType.AUTO_LOCKED)
+        }
+        pendingReauthWrappedDek = null
         AesGcmCipher.wipe(pendingDekForSetup)
         pendingDekForSetup = null
         AesGcmCipher.wipe(pendingEnableDek)
@@ -802,6 +913,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAutoLocked = isAutoLocked,
                 notes = emptyList(),
                 associations = emptyList(),
+                securityEvents = emptyList(),
                 categories = emptyList(),
                 visiblePasswordIds = emptySet(),
                 isEditorOpen = false,
@@ -1167,12 +1279,27 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        viewModelScope.launch { prefsRepo.updateSettings(transform) }
+        val before = _uiState.value.settings
+        viewModelScope.launch {
+            prefsRepo.updateSettings(transform)
+            // 自动锁定时长变更即时重排计时（不等下一次触摸）
+            val after = transform(before)
+            if (after.autoLockSeconds != before.autoLockSeconds &&
+                _uiState.value.isAuthPassed
+            ) {
+                autoLock.inactivityTimeoutSeconds = after.autoLockSeconds
+                autoLock.onSceneChanged(true, false)
+            }
+        }
     }
 
     fun openCryptoDialog(mode: CryptoDialogMode, rawPayload: String = "") {
         _uiState.update {
-            it.copy(cryptoDialog = CryptoDialogState(isOpen = true, mode = mode, importRawPayload = rawPayload))
+            it.copy(
+                cryptoDialog = CryptoDialogState(
+                    isOpen = true, mode = mode, importRawPayload = rawPayload
+                )
+            )
         }
     }
 
@@ -1189,7 +1316,8 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun closeCryptoDialog() = _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
+    fun closeCryptoDialog() =
+        _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
 
     fun scanLatestBackupOrPickFile(context: Context, onOpenManualPicker: () -> Unit) {
         viewModelScope.launch {
@@ -1206,6 +1334,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadDiscoveredBackupAndPromptPassword(context: Context) {
         val uriStr = _uiState.value.cryptoDialog.discoveredFileUri
+        val fileName = _uiState.value.cryptoDialog.discoveredFileName
         if (uriStr.isBlank()) {
             showAlert("读取文件失败", isBottom = true)
             return
@@ -1213,43 +1342,203 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 val raw = withContext(Dispatchers.IO) {
-                    PublicBackupStorage.readBackupText(context, android.net.Uri.parse(uriStr))
+                    PublicBackupStorage.readBackupText(
+                        context, android.net.Uri.parse(uriStr)
+                    )
                 }
-                openCryptoDialog(CryptoDialogMode.IMPORT, raw)
+                openImportPrecheck(raw, fileName)
             } catch (_: Exception) {
                 showAlert("读取文件失败", isBottom = true)
             }
         }
     }
 
-    fun exportBackupToDocuments(
-        context: Context,
+    // ---- 阶段8：导出前重新验证（主密码或指纹）----
+
+    private var pendingReauthWrappedDek: String? = null
+    private var pendingReauthDekVersion: Int = 1
+
+    /** 打开导出流程：必须先重新验证主密码或指纹，再设置独立备份密码 */
+    fun openExportReauth() {
+        if (!_uiState.value.isAuthPassed) {
+            showAlert("请先解锁后再导出备份", isBottom = true)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                cryptoDialog = CryptoDialogState(
+                    isOpen = true, mode = CryptoDialogMode.EXPORT_REAUTH
+                )
+            )
+        }
+    }
+
+    /** 导出前主密码重新验证：解封 DEK 成功即通过（DEK 立即清零，不进入新会话） */
+    fun verifyMasterPasswordForExport(password: String) {
+        if (_uiState.value.cryptoDialog.isProcessing) return
+        _uiState.update {
+            it.copy(
+                cryptoDialog = it.cryptoDialog.copy(
+                    isProcessing = true, reauthError = null
+                )
+            )
+        }
+        viewModelScope.launch {
+            val pwdChars = password.toCharArray()
+            var dek: ByteArray? = null
+            try {
+                val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+                dek = if (meta == null) {
+                    null
+                } else {
+                    withContext(Dispatchers.Default) {
+                        MasterPasswordEngine.unwrapDekWithMasterPassword(pwdChars, meta)
+                    }
+                }
+                if (dek == null) {
+                    recordSecurityEvent(
+                        SecurityEventType.BACKUP_REAUTH_FAILED, "method=master"
+                    )
+                    _uiState.update {
+                        it.copy(
+                            cryptoDialog = it.cryptoDialog.copy(
+                                isProcessing = false,
+                                reauthError = "主密码不正确，无法导出"
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        cryptoDialog = CryptoDialogState(
+                            isOpen = true, mode = CryptoDialogMode.EXPORT
+                        )
+                    )
+                }
+            } finally {
+                AesGcmCipher.wipe(pwdChars)
+                AesGcmCipher.wipe(dek)
+            }
+        }
+    }
+
+    /** 导出前指纹重新验证准备：须已启用指纹绑定，走 CryptoObject 解封校验 */
+    suspend fun prepareBiometricReauth(): BiometricReauthPrep {
+        val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+        val wrapped = meta?.wrappedDekByDevice
+        val iv = meta?.wrappedDekByDeviceIv
+        if (meta == null || wrapped == null || iv == null ||
+            bindingStateOf(meta) != BiometricBindingState.ENABLED
+        ) {
+            showAlert("尚未启用指纹解锁，请用主密码重新验证", isBottom = true)
+            return BiometricReauthPrep.Handled
+        }
+        if (!BiometricAuthHelper.canAuthenticateStrong(getApplication())) {
+            showAlert("指纹不可用，请用主密码重新验证", isBottom = true)
+            return BiometricReauthPrep.Handled
+        }
+        return try {
+            val cipher = withContext(Dispatchers.IO) {
+                BiometricKeyManager.newDecryptCipher(iv)
+            }
+            pendingReauthWrappedDek = wrapped
+            pendingReauthDekVersion = meta.dekVersion
+            BiometricReauthPrep.CryptoReady(cipher)
+        } catch (e: Exception) {
+            if (BiometricKeyManager.isKeyInvalidated(e)) {
+                recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
+                clearBiometricBinding()
+                showAlert("指纹绑定已失效，请用主密码重新验证", isBottom = true)
+            } else {
+                showAlert("指纹验证不可用，请用主密码重新验证", isBottom = true)
+            }
+            BiometricReauthPrep.Handled
+        }
+    }
+
+    /** 指纹重新验证成功：解封校验通过（DEK 立即清零），进入设置备份密码 */
+    fun completeBiometricReauth(authorizedCipher: Cipher) {
+        val wrapped = pendingReauthWrappedDek
+        val dekVersion = pendingReauthDekVersion
+        pendingReauthWrappedDek = null
+        if (wrapped == null) {
+            showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
+            return
+        }
+        viewModelScope.launch {
+            var dek: ByteArray? = null
+            try {
+                dek = withContext(Dispatchers.IO) {
+                    BiometricKeyManager.unwrapDekWithAuthorizedCipher(
+                        authorizedCipher, wrapped, dekVersion
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        cryptoDialog = CryptoDialogState(
+                            isOpen = true, mode = CryptoDialogMode.EXPORT
+                        )
+                    )
+                }
+            } catch (_: Exception) {
+                recordSecurityEvent(
+                    SecurityEventType.BACKUP_REAUTH_FAILED, "method=biometric"
+                )
+                showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
+            } finally {
+                AesGcmCipher.wipe(dek)
+            }
+        }
+    }
+
+    fun onBiometricReauthError(errorCode: Int) {
+        pendingReauthWrappedDek = null
+        val kind = BiometricUnlockPolicy.mapBiometricErrorCode(errorCode)
+        if (kind != BiometricFailureKind.USER_CANCELLED &&
+            kind != BiometricFailureKind.NEGATIVE_BUTTON
+        ) {
+            recordSecurityEvent(
+                SecurityEventType.BACKUP_REAUTH_FAILED, "method=biometric"
+            )
+            showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
+        }
+    }
+
+    /**
+     * 生成 v3 加密备份并经 SAF 由用户选择保存位置（不再写公共 Documents；
+     * 无自动云备份）。[onCreateFile] 负责拉起系统文件创建器。
+     */
+    fun prepareExportBackup(
         password: String,
-        onFallbackCreateFile: (suggestedName: String) -> Unit
+        onCreateFile: (suggestedName: String) -> Unit
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = true)) }
+            _uiState.update {
+                it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = true))
+            }
             val pwdChars = password.toCharArray()
             try {
+                val notesSnapshot = _uiState.value.notes
                 val payload = withContext(Dispatchers.Default) {
-                    BackupCryptoService.exportModernBackup(_uiState.value.notes, pwdChars)
+                    BackupCryptoService.exportModernBackup(notesSnapshot, pwdChars)
                 }
-                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val today = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd", java.util.Locale.US
+                ).format(java.util.Date())
                 val fileName = "LaClave_$today.laclave"
-                val savedDirect = withContext(Dispatchers.IO) {
-                    PublicBackupStorage.saveBackupToDocuments(context, fileName, payload)
+                exportPayloadMutex.withLock {
+                    pendingExportContent = payload
+                    pendingExportItemCount = notesSnapshot.size
                 }
-                if (savedDirect) {
-                    _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
-                    showAlert("已加密导出至 Documents/LaClave 🔒", isBottom = true, durationMs = 6000L)
-                } else {
-                    exportPayloadMutex.withLock { pendingExportContent = payload }
-                    autoLock.isSystemIntentActive = true
-                    onFallbackCreateFile(fileName)
-                }
+                autoLock.isSystemIntentActive = true
+                onCreateFile(fileName)
             } catch (e: Exception) {
+                recordSecurityEvent(SecurityEventType.BACKUP_EXPORT_FAILED)
                 showAlert("导出失败: ${e.message ?: "加密异常"}", isBottom = true)
-                _uiState.update { it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false)) }
+                _uiState.update {
+                    it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false))
+                }
             } finally {
                 AesGcmCipher.wipe(pwdChars)
             }
@@ -1263,21 +1552,89 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun finishExportResult(success: Boolean, errorMsg: String? = null) {
+        val itemCount = pendingExportItemCount
+        pendingExportItemCount = 0
         _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
-        if (success) showAlert("已加密导出至自选路径 🔒", isBottom = true, durationMs = 4500L)
-        else if (errorMsg != null) showAlert(errorMsg, isBottom = true)
+        when {
+            success -> {
+                viewModelScope.launch {
+                    prefsRepo.updateSettings {
+                        it.copy(lastBackupAt = System.currentTimeMillis())
+                    }
+                }
+                recordSecurityEvent(
+                    SecurityEventType.BACKUP_EXPORTED, "items=$itemCount,version=3"
+                )
+                showAlert(
+                    "已加密导出至自选位置 🔒 请确认该位置为本地存储并妥善保管备份密码",
+                    isBottom = true, durationMs = 6000L
+                )
+            }
+            errorMsg != null -> {
+                recordSecurityEvent(SecurityEventType.BACKUP_EXPORT_FAILED)
+                showAlert(errorMsg, isBottom = true)
+            }
+            else -> showAlert("已取消导出，未写入任何文件", isBottom = true)
+        }
     }
 
+    // ---- 阶段8：恢复预检预览 + 原子恢复 ----
+
+    /**
+     * 打开恢复预检：先校验格式/版本/KDF 参数/校验和并预览条目数，
+     * 预检不通过直接拒绝（不要求输入备份密码，不触碰现有保险库）。
+     */
+    fun openImportPrecheck(rawPayload: String, fileName: String = "") {
+        when (val pre = BackupCryptoService.precheck(rawPayload)) {
+            is BackupPrecheckResult.Valid -> _uiState.update {
+                it.copy(
+                    cryptoDialog = CryptoDialogState(
+                        isOpen = true,
+                        mode = CryptoDialogMode.IMPORT,
+                        importRawPayload = rawPayload,
+                        importFileName = fileName,
+                        precheckInfo = pre.info
+                    )
+                )
+            }
+            is BackupPrecheckResult.Invalid -> _uiState.update {
+                it.copy(
+                    cryptoDialog = CryptoDialogState(
+                        isOpen = true,
+                        mode = CryptoDialogMode.IMPORT,
+                        importFileName = fileName,
+                        precheckError = pre.message
+                    )
+                )
+            }
+        }
+    }
+
+    fun setRestoreMode(mode: RestoreMode) {
+        _uiState.update {
+            it.copy(cryptoDialog = it.cryptoDialog.copy(restoreMode = mode))
+        }
+    }
+
+    /**
+     * 执行恢复：解密+结构校验后，合并/完全替换均在单一事务内原子写入，
+     * 失败回滚且现有保险库不被覆盖（见 VaultRepository.restoreImportedNotes）。
+     */
     fun executeImportBackup(password: String) {
-        val raw = _uiState.value.cryptoDialog.importRawPayload
+        val dialog = _uiState.value.cryptoDialog
+        if (dialog.precheckError != null || dialog.importRawPayload.isEmpty()) return
+        val raw = dialog.importRawPayload
+        val mode = dialog.restoreMode
         viewModelScope.launch {
-            _uiState.update { it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = true)) }
+            _uiState.update {
+                it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = true))
+            }
             val pwdChars = password.toCharArray()
             try {
                 val res = withContext(Dispatchers.Default) {
                     BackupCryptoService.importBackupSmart(raw, pwdChars)
                 }
-                vaultRepo.mergeImportedNotes(res.notes)
+                val summary = vaultRepo.restoreImportedNotes(res.notes, mode)
                 if (res.notes.isNotEmpty()) {
                     if (!hasCompletedFirstSetupCached) {
                         prefsRepo.markFirstSetupCompleted()
@@ -1285,16 +1642,32 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     }
                     hasActiveEntriesCached = true
                 }
-                val label = if (res.version == 1) "旧版格式" else "V2安全格式"
-                _uiState.update {
-                    it.copy(
-                        cryptoDialog = CryptoDialogState()
-                    )
+                recordSecurityEvent(
+                    SecurityEventType.RESTORE_SUCCEEDED,
+                    summary.toEventDetail() + ",version=${res.version}"
+                )
+                _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
+                val label = when (res.version) {
+                    1 -> "旧版 v1 格式"
+                    2 -> "v2 格式"
+                    else -> "v3 Argon2id 格式"
                 }
-                showAlert("成功恢复 ${res.notes.size} 条记录 🔓 ($label)", isBottom = true)
+                showAlert(
+                    "恢复完成 🔓 ${mode.label}：导入 ${summary.importedCount} 条，" +
+                        "保险库共 ${summary.finalCount} 条（$label）",
+                    isBottom = true, durationMs = 5000L
+                )
             } catch (e: Exception) {
-                _uiState.update { it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false)) }
-                showAlert("❌ ${e.message ?: "解密失败：密钥错误或文件损坏"}", isBottom = true)
+                recordSecurityEvent(
+                    SecurityEventType.RESTORE_FAILED, "mode=${mode.name.lowercase()}"
+                )
+                _uiState.update {
+                    it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false))
+                }
+                showAlert(
+                    "❌ ${e.message ?: "解密失败：备份密码错误或文件损坏"}",
+                    isBottom = true, durationMs = 5000L
+                )
             } finally {
                 AesGcmCipher.wipe(pwdChars)
             }
@@ -1350,8 +1723,11 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         markSensitive: Boolean = true,
         noteId: Long? = null
     ) {
-        SecureClipboardManager.copySensitive(context, text, markSensitive = markSensitive)
-        // 阶段4：复制记为最近使用；提示中明示 60 秒自动清除（见调用方文案）
+        SecureClipboardManager.copySensitive(
+            context, text, markSensitive = markSensitive,
+            clearDelayMs = _uiState.value.settings.clipboardClearSeconds * 1000L
+        )
+        // 阶段4：复制记为最近使用；提示中明示自动清除时长（见调用方文案）
         if (noteId != null) markNoteUsed(noteId)
         showAlert(alertMessage, isBottom = false)
     }

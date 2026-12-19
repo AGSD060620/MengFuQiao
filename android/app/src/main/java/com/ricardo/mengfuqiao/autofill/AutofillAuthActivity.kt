@@ -28,16 +28,23 @@ import com.ricardo.mengfuqiao.core.autofill.ParsedAutofillTarget
 import com.ricardo.mengfuqiao.core.autofill.UriNormalizer
 import com.ricardo.mengfuqiao.core.autofill.VaultMatcher
 import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
-import com.ricardo.mengfuqiao.core.crypto.KeystoreEnvelopeManager
+import com.ricardo.mengfuqiao.core.crypto.BiometricKeyManager
+import com.ricardo.mengfuqiao.core.crypto.MasterPasswordEngine
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
+import com.ricardo.mengfuqiao.core.security.BiometricBindingState
+import com.ricardo.mengfuqiao.core.security.BiometricUnlockPolicy
+import com.ricardo.mengfuqiao.core.security.AutofillAuthFallback
 import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.data.vault.VibrantColors
+import com.ricardo.mengfuqiao.ui.auth.MasterPasswordDialog
 import com.ricardo.mengfuqiao.ui.components.FloatingAlertBanner
 import com.ricardo.mengfuqiao.ui.state.AlertBannerState
 import com.ricardo.mengfuqiao.ui.state.AlertSeverity
+import com.ricardo.mengfuqiao.ui.state.MasterPasswordDialogMode
+import com.ricardo.mengfuqiao.ui.state.MasterPasswordState
 import com.ricardo.mengfuqiao.ui.theme.LaClaveTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,8 +53,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 透明认证与轻量选择 Activity：
- * - 独立解包局部临时 DEK 并在 finally 立即清零，不写入也不污染主 App 会话
+ * 透明认证与轻量选择 Activity（阶段3）：
+ * - DEK 只能经指纹 CryptoObject 解封或主密码验证取得，存会话字段供本次
+ *   填充/保存/自动记忆使用，Activity 销毁时清零；无认证绝不解封 DEK，
+ *   不再使用旧无认证 KEK / DataStore key_wrap，也不污染主 App 会话
  * - 单条精确/主域命中直接回填 Dataset；多命中、未命中或 HTTP 降级弹出底部选择器
  */
 @RequiresApi(Build.VERSION_CODES.O)
@@ -90,6 +99,10 @@ class AutofillAuthActivity : FragmentActivity() {
     private var isClosingSheet by mutableStateOf(false)
 
     private var alertJob: Job? = null
+
+    /** 本次认证会话 DEK（指纹 CryptoObject 或主密码取得），销毁时清零 */
+    private var sessionDek: ByteArray? = null
+    private var masterPasswordState by mutableStateOf(MasterPasswordState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,6 +246,18 @@ class AutofillAuthActivity : FragmentActivity() {
                         )
                     }
 
+                    MasterPasswordDialog(
+                        state = masterPasswordState,
+                        isDark = isDark,
+                        onDismiss = { cancelAndFinish() },
+                        onSubmitVerify = ::submitMasterPassword,
+                        onSubmitSetup = { pwd -> AesGcmCipher.wipe(pwd) },
+                        onSubmitChange = { old, new ->
+                            AesGcmCipher.wipe(old)
+                            AesGcmCipher.wipe(new)
+                        }
+                    )
+
                     FloatingAlertBanner(alert = alertBanner)
                 }
             }
@@ -245,6 +270,11 @@ class AutofillAuthActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        AesGcmCipher.wipe(sessionDek)
+        sessionDek = null
+        allNotes = emptyList()
+        trustedMatches = emptyList()
+        unverifiedSuggestions = emptyList()
         savePasswordPreview = ""
         saveManualPasswordInput = ""
         saveToken?.let { PendingAutofillSaveStore.discard(it) }
@@ -255,29 +285,162 @@ class AutofillAuthActivity : FragmentActivity() {
     private fun maybeTriggerAuthPrompt() {
         if (!readyForAuth || hasPromptedBiometric || isAuthPassed) return
         hasPromptedBiometric = true
-        BiometricAuthHelper.authenticate(
+        lifecycleScope.launch { startAuthentication() }
+    }
+
+    /**
+     * 认证入口：指纹绑定已启用且可用 → CryptoObject 解封 DEK；
+     * 未启用/不可用/密钥失效 → 主密码输入；主密码未设置 → 提示回主应用设置。
+     */
+    private suspend fun startAuthentication() {
+        val meta = withContext(Dispatchers.IO) { app.database.vaultDao().getVaultMeta() }
+        if (!MasterPasswordEngine.isMasterSet(meta)) {
+            showAlert("请先打开梦浮桥设置主密码")
+            delay(1400L)
+            cancelAndFinish()
+            return
+        }
+        val binding = BiometricUnlockPolicy.resolveBindingState(
+            masterSet = true,
+            hasDeviceWrap = meta?.wrappedDekByDevice != null && meta.wrappedDekByDeviceIv != null,
+            hasBiometricKey = BiometricKeyManager.keyExists()
+        )
+        val wrapped = meta?.wrappedDekByDevice
+        val iv = meta?.wrappedDekByDeviceIv
+        if (binding != BiometricBindingState.ENABLED || wrapped == null || iv == null ||
+            !BiometricAuthHelper.canAuthenticateStrong(this)
+        ) {
+            if (binding != BiometricBindingState.ENABLED) {
+                showAlert("尚未启用指纹解锁，请使用主密码")
+            }
+            showMasterPasswordDialog()
+            return
+        }
+        val cipher = try {
+            withContext(Dispatchers.IO) { BiometricKeyManager.newDecryptCipher(iv) }
+        } catch (e: Exception) {
+            if (BiometricKeyManager.isKeyInvalidated(e)) {
+                clearBiometricBinding()
+                showAlert("指纹信息已变更，指纹解锁已失效，请使用主密码")
+            } else {
+                showAlert("指纹验证未通过，请使用主密码")
+            }
+            showMasterPasswordDialog()
+            return
+        }
+        val dekVersion = meta.dekVersion
+        BiometricAuthHelper.authenticateWithCrypto(
             activity = this,
-            onSuccess = { lifecycleScope.launch { resolveVaultAndProceed() } },
-            onUnavailable = { cancelAndFinish() },
-            subtitleOverride = if (isSaveMode) "验证身份以保存密码" else "验证身份以自动填充",
-            onError = { cancelAndFinish() }
+            cipher = cipher,
+            title = if (isSaveMode) "验证身份以保存密码" else "验证身份以自动填充",
+            subtitle = "验证指纹以解锁梦浮桥",
+            negativeButtonText = "使用主密码",
+            onSuccess = { authorized ->
+                lifecycleScope.launch {
+                    try {
+                        sessionDek = withContext(Dispatchers.IO) {
+                            BiometricKeyManager.unwrapDekWithAuthorizedCipher(
+                                authorized, wrapped, dekVersion
+                            )
+                        }
+                        resolveVaultAndProceed()
+                    } catch (e: Exception) {
+                        if (BiometricKeyManager.isKeyInvalidated(e)) {
+                            clearBiometricBinding()
+                            showAlert("指纹信息已变更，指纹解锁已失效，请使用主密码")
+                        } else {
+                            showAlert("指纹验证未通过，请使用主密码")
+                        }
+                        showMasterPasswordDialog()
+                    }
+                }
+            },
+            onError = { code, _ ->
+                val kind = BiometricUnlockPolicy.mapBiometricErrorCode(code)
+                when (BiometricUnlockPolicy.autofillFallbackFor(kind)) {
+                    AutofillAuthFallback.CANCEL -> cancelAndFinish()
+                    AutofillAuthFallback.MASTER_PASSWORD -> {
+                        showAlert(BiometricUnlockPolicy.fallbackMessage(kind))
+                        showMasterPasswordDialog()
+                    }
+                }
+            }
         )
     }
 
+    private fun showMasterPasswordDialog() {
+        masterPasswordState = MasterPasswordState(
+            isSet = true,
+            dialogMode = MasterPasswordDialogMode.VERIFY,
+            isProcessing = false,
+            errorMessage = null
+        )
+    }
+
+    private fun submitMasterPassword(password: CharArray) {
+        if (masterPasswordState.isProcessing) {
+            AesGcmCipher.wipe(password)
+            return
+        }
+        masterPasswordState = masterPasswordState.copy(isProcessing = true, errorMessage = null)
+        lifecycleScope.launch {
+            var dek: ByteArray? = null
+            try {
+                val meta = withContext(Dispatchers.IO) { app.database.vaultDao().getVaultMeta() }
+                dek = if (meta == null) {
+                    null
+                } else {
+                    withContext(Dispatchers.Default) {
+                        MasterPasswordEngine.unwrapDekWithMasterPassword(password, meta)
+                    }
+                }
+                if (dek == null) {
+                    masterPasswordState = masterPasswordState.copy(
+                        isProcessing = false,
+                        errorMessage = "主密码不正确"
+                    )
+                    return@launch
+                }
+                sessionDek = dek
+                dek = null
+                masterPasswordState = MasterPasswordState(isSet = true)
+                resolveVaultAndProceed()
+            } finally {
+                AesGcmCipher.wipe(password)
+                AesGcmCipher.wipe(dek)
+            }
+        }
+    }
+
+    /** 密钥失效后清除绑定（删 meta 设备包裹 + 删 Keystore 密钥） */
+    private suspend fun clearBiometricBinding() {
+        val meta = withContext(Dispatchers.IO) { app.database.vaultDao().getVaultMeta() }
+        if (meta != null) {
+            withContext(Dispatchers.IO) {
+                app.database.vaultDao().upsertVaultMeta(
+                    meta.copy(
+                        wrappedDekByDevice = null,
+                        wrappedDekByDeviceIv = null,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+        withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
+    }
+
     private suspend fun resolveVaultAndProceed() {
-        val wrap = app.prefsRepo.getKeyWrap()
-        if (wrap == null) {
-            showAlert("安全密钥缺失，请先打开主应用恢复")
+        // DEK 必须已由指纹 CryptoObject 或主密码认证取得，无认证不解封
+        val dek = sessionDek
+        if (dek == null) {
+            showAlert("尚未完成验证，请重试")
             delay(1200L)
             cancelAndFinish()
             return
         }
 
-        var ephemeralDek: ByteArray? = null
         val decryptedNotes = try {
             withContext(Dispatchers.IO) {
-                ephemeralDek = KeystoreEnvelopeManager.unwrapDek(wrap.wrappedDek, wrap.wrapIv)
-                val dek = checkNotNull(ephemeralDek)
                 val entities = app.database.vaultDao().getActiveEntries()
                 val urisByEntryId = app.database.vaultEntryUriDao().getAllUris().groupBy { it.entryId }
                 entities.map { entity ->
@@ -292,8 +455,6 @@ class AutofillAuthActivity : FragmentActivity() {
             delay(1200L)
             cancelAndFinish()
             return
-        } finally {
-            AesGcmCipher.wipe(ephemeralDek)
         }
 
         val activeForm = parsedForm
@@ -416,9 +577,9 @@ class AutofillAuthActivity : FragmentActivity() {
         isSubmitting = true
         savePasswordPreview = ""
         lifecycleScope.launch {
-            val wrap = app.prefsRepo.getKeyWrap()
+            val dek = sessionDek
             val staged = PendingAutofillSaveStore.consume(token)
-            if (wrap == null || staged == null) {
+            if (dek == null || staged == null) {
                 AesGcmCipher.wipe(staged?.passwordChars)
                 showAlert("保存请求已失效，请重试")
                 delay(900L)
@@ -426,11 +587,8 @@ class AutofillAuthActivity : FragmentActivity() {
                 return@launch
             }
 
-            var ephemeralDek: ByteArray? = null
             try {
                 withContext(Dispatchers.IO) {
-                    ephemeralDek = KeystoreEnvelopeManager.unwrapDek(wrap.wrappedDek, wrap.wrapIv)
-                    val dek = checkNotNull(ephemeralDek)
                     val now = System.currentTimeMillis()
                     val passwordStr = if (saveRequiresManualPassword) manualPwdSnapshot else String(staged.passwordChars)
                     val noteToSave = when (decision) {
@@ -482,7 +640,6 @@ class AutofillAuthActivity : FragmentActivity() {
                 isSubmitting = false
                 showAlert("保存失败，请打开主应用重试")
             } finally {
-                AesGcmCipher.wipe(ephemeralDek)
                 AesGcmCipher.wipe(staged.passwordChars)
             }
         }
@@ -524,13 +681,11 @@ class AutofillAuthActivity : FragmentActivity() {
     }
 
     private suspend fun persistAutoLearnedUri(entryId: Long, target: ParsedAutofillTarget) {
-        val wrap = app.prefsRepo.getKeyWrap() ?: return
+        // 仅用本次已认证会话 DEK；无 DEK 时跳过自动记忆，不无认证解封
+        val dek = sessionDek ?: return
         val uriType = if (target is ParsedAutofillTarget.App) UriNormalizer.URI_TYPE_APP else UriNormalizer.URI_TYPE_WEB
-        var ephemeralDek: ByteArray? = null
         try {
             withContext(Dispatchers.IO) {
-                ephemeralDek = KeystoreEnvelopeManager.unwrapDek(wrap.wrappedDek, wrap.wrapIv)
-                val dek = checkNotNull(ephemeralDek)
                 val entity = VaultCryptoMapper.toUriEntity(
                     entryId = entryId,
                     normalizedUri = target.canonicalUri,
@@ -544,8 +699,6 @@ class AutofillAuthActivity : FragmentActivity() {
             app.vaultRepo.refreshAllFromDiskIfUnlocked()
         } catch (_: Exception) {
             // 自动记忆失败不得阻断本次凭据填充
-        } finally {
-            AesGcmCipher.wipe(ephemeralDek)
         }
     }
 

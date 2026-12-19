@@ -25,6 +25,11 @@ sealed interface MigrationOutcome {
  * 1. 直读 CapacitorStorage + 解密源数据并计算规范 SHA-256
  * 2. 写入 Room 加密表与 DataStore 后，重新解包 DEK 回读解密全库并核对 SHA-256
  * 3. 100% 吻合后才标定完成并擦除旧键；任何失败绝不清理原存储
+ *
+ * 阶段3 说明：此处旧 KEK 解封/首次生成路径保留——迁移与全新安装时主密码尚不存在，
+ * DEK 只能暂存于 DataStore key_wrap。迁移/生成完成后由主应用走 bootstrap：
+ * 指纹/锁屏认证 → 强制设置主密码 → 清除 key_wrap 并删除旧 KEK。
+ * 主密码就绪后本引擎不再运行（migration done 标记），旧路径随之彻底消除。
  */
 object LegacyV1ToRoomMigrator {
 

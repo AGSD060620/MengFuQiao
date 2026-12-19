@@ -83,6 +83,7 @@ fun LaClaveRootScreen(
     viewModel: LaClaveViewModel,
     appVersion: String,
     onRequestBiometric: () -> Unit,
+    onRequestEnableBiometric: () -> Unit = {},
     onRequestCreateExportFile: (String) -> Unit,
     onRequestOpenImportFile: () -> Unit,
     onExitApp: () -> Unit
@@ -159,13 +160,24 @@ fun LaClaveRootScreen(
                     AuthSplashScreen(
                         isDark = isDark,
                         skipAnimation = state.isAutoLocked,
+                        // 仅指纹已启用（CryptoObject）或主密码未设置（bootstrap）时自动弹验证；
+                        // 未启用时自动弹只会回退主密码，故不自动触发
                         autoTriggerBiometric = !state.isAutoLocked &&
+                            (state.biometric.enabled || !state.masterPassword.isSet) &&
                             state.masterPassword.dialogMode ==
                             com.ricardo.mengfuqiao.ui.state.MasterPasswordDialogMode.NONE,
                         disableTrigger = state.masterPassword.dialogMode !=
                             com.ricardo.mengfuqiao.ui.state.MasterPasswordDialogMode.NONE,
+                        biometricEnabled = state.biometric.enabled,
+                        masterPasswordSet = state.masterPassword.isSet,
                         onTriggerBiometric = onRequestBiometric,
-                        onOpenLockScreenKeypad = onRequestBiometric,
+                        // 键盘图标：主密码已设置时直达主密码入口（锁屏密码不再解封 DEK）；
+                        // 未设置时走 bootstrap 的指纹/锁屏认证
+                        onOpenLockScreenKeypad = if (state.masterPassword.isSet) {
+                            viewModel::openMasterPasswordVerify
+                        } else {
+                            onRequestBiometric
+                        },
                         onUseMasterPassword = viewModel::openMasterPasswordVerify
                     )
                 } else {
@@ -216,6 +228,14 @@ fun LaClaveRootScreen(
                                         onOpenAbout = { viewModel.setShowAboutDialog(true) },
                                         onOpenAutofillGuide = { viewModel.setShowAutofillGuideDialog(true) },
                                         masterPasswordSet = state.masterPassword.isSet,
+                                        biometricEnabled = state.biometric.enabled,
+                                        onToggleBiometric = { wantEnable ->
+                                            if (wantEnable) {
+                                                onRequestEnableBiometric()
+                                            } else {
+                                                viewModel.disableBiometric()
+                                            }
+                                        },
                                         onOpenChangeMasterPassword = {
                                             if (state.masterPassword.isSet) {
                                                 viewModel.openChangeMasterPassword()
@@ -435,6 +455,23 @@ fun LaClaveRootScreen(
                 )
 
                 }
+            }
+
+            // 主密码解锁/设置成功后的一次性指纹启用提示（拒绝后不再弹，设置页可随时启用）
+            if (state.isAuthPassed && state.biometric.showEnablePrompt) {
+                LaClaveConfirmDialog(
+                    isDark = isDark,
+                    visible = true,
+                    title = "启用指纹解锁？",
+                    message = "指纹将与本机安全硬件绑定，用于快速解锁；主密码仍是保险库的根验证，忘记主密码无法恢复。新增或删除指纹后需用主密码重新启用。",
+                    confirmText = "启用",
+                    confirmColor = adaptAccentColor(Color(0xFF007AFF), isDark),
+                    onDismiss = viewModel::dismissBiometricEnablePrompt,
+                    onConfirm = {
+                        viewModel.hideBiometricEnablePromptForAttempt()
+                        onRequestEnableBiometric()
+                    }
+                )
             }
 
             MasterPasswordDialog(

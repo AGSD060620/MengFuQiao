@@ -109,7 +109,9 @@ fun AuthSplashScreen(
     disableTrigger: Boolean,
     onTriggerBiometric: () -> Unit,
     onOpenLockScreenKeypad: () -> Unit,
-    onUseMasterPassword: () -> Unit = {}
+    onUseMasterPassword: () -> Unit = {},
+    biometricEnabled: Boolean = false,
+    masterPasswordSet: Boolean = false
 ) {
     val context = LocalContext.current
     val hardwareType = remember(context) { BiometricAuthHelper.resolveHardwareType(context) }
@@ -220,10 +222,19 @@ fun AuthSplashScreen(
                         style = TextStyle(shadow = textShadow)
                     )
                     Spacer(modifier = Modifier.height(30.dp))
-                    val promptLabel = when (hardwareType) {
-                        BiometricHardwareType.FINGERPRINT -> "请点击屏幕 验证指纹或锁屏密码"
-                        BiometricHardwareType.FACE -> "请点击屏幕 验证面容或锁屏密码"
-                        BiometricHardwareType.NONE -> "请点击屏幕 验证锁屏密码解锁"
+                    val promptLabel = when {
+                        // 阶段3：指纹绑定已启用，CryptoObject 解封
+                        biometricEnabled && hardwareType == BiometricHardwareType.FACE ->
+                            "请点击屏幕 验证面容解锁"
+                        biometricEnabled -> "请点击屏幕 验证指纹解锁"
+                        // 主密码已设置但未启用指纹：主密码为入口，点指纹会提示启用方式
+                        masterPasswordSet -> "请使用主密码解锁"
+                        // 主密码未设置：bootstrap 指纹/锁屏认证后强制设置主密码
+                        hardwareType == BiometricHardwareType.FINGERPRINT ->
+                            "请点击屏幕 验证指纹或锁屏密码"
+                        hardwareType == BiometricHardwareType.FACE ->
+                            "请点击屏幕 验证面容或锁屏密码"
+                        else -> "请点击屏幕 验证锁屏密码解锁"
                     }
                     Text(
                         text = promptLabel,

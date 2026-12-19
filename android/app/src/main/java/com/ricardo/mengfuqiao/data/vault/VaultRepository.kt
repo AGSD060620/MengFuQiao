@@ -92,6 +92,14 @@ class VaultRepository(
     }
 
     /**
+     * 已解锁状态下复制一份 DEK（启用指纹绑定包裹、已解锁时设置主密码用）。
+     * 锁定状态返回 null——无认证不得取得 DEK。调用方用后必须清零副本。
+     */
+    suspend fun copyActiveDek(): ByteArray? = mutex.withLock {
+        activeDek?.copyOf()
+    }
+
+    /**
      * 当 AutofillAuthActivity 写入自动记忆或自动保存条目后，仅在主库已解锁时刷新内存全量列表
      */
     suspend fun refreshAllFromDiskIfUnlocked() = mutex.withLock {

@@ -50,6 +50,8 @@ class AppPreferencesRepo(context: Context) {
         val KEY_WRAP_JSON = stringPreferencesKey("key_wrap_json")
         val NATIVE_MIGRATION_DONE = booleanPreferencesKey("native_migration_v2_done")
         val HAS_COMPLETED_FIRST_SETUP = booleanPreferencesKey("has_completed_first_setup")
+        val BIOMETRIC_ENABLE_PROMPT_DISMISSED =
+            booleanPreferencesKey("biometric_enable_prompt_dismissed")
     }
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -82,6 +84,11 @@ class AppPreferencesRepo(context: Context) {
         dataStore.edit { it[Keys.HAS_COMPLETED_FIRST_SETUP] = true }
     }
 
+    /**
+     * 旧无认证 key_wrap：仅迁移与主密码未设置时的 bootstrap 可读。
+     * vault_meta 主密码包裹就绪后必须 clearKeyWrap()，不保留回滚副本
+     * （保留即保留无认证解封 DEK 的通道）。
+     */
     suspend fun getKeyWrap(): KeyWrapInfoDto? =
         dataStore.data.first()[Keys.KEY_WRAP_JSON]?.let { raw ->
             runCatching { CryptoJson.compact.decodeFromString<KeyWrapInfoDto>(raw) }.getOrNull()
@@ -89,6 +96,18 @@ class AppPreferencesRepo(context: Context) {
 
     suspend fun saveKeyWrap(keyWrap: KeyWrapInfoDto) {
         dataStore.edit { it[Keys.KEY_WRAP_JSON] = CryptoJson.compact.encodeToString(keyWrap) }
+    }
+
+    suspend fun clearKeyWrap() {
+        dataStore.edit { it.remove(Keys.KEY_WRAP_JSON) }
+    }
+
+    /** 用户是否已拒绝过解锁后的指纹启用一次性提示（设置页开关不受此影响） */
+    suspend fun isBiometricEnablePromptDismissed(): Boolean =
+        dataStore.data.first()[Keys.BIOMETRIC_ENABLE_PROMPT_DISMISSED] ?: false
+
+    suspend fun setBiometricEnablePromptDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.BIOMETRIC_ENABLE_PROMPT_DISMISSED] = dismissed }
     }
 
     suspend fun importLegacyPrefs(snapshot: LegacyPrefsSnapshot) {

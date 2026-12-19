@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AssignmentReturned
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LightMode
@@ -88,6 +89,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenAutofillGuide: () -> Unit = {},
     masterPasswordSet: Boolean = false,
+    biometricEnabled: Boolean = false,
+    onToggleBiometric: (Boolean) -> Unit = {},
     onOpenChangeMasterPassword: () -> Unit = {},
     onBeforeExternalJump: () -> Unit,
     onShowAlert: (String, Boolean) -> Unit
@@ -408,6 +411,22 @@ fun SettingsScreen(
                 if (masterPasswordSet) "保险库根验证 · Argon2id 保护" else "尚未设置主密码",
                 isDark,
                 onOpenChangeMasterPassword
+            )
+            SettingsDivider(isDark)
+            SettingSwitchRow(
+                icon = Icons.Rounded.Fingerprint,
+                iconTint = Color(0xFF007AFF),
+                title = "指纹解锁",
+                subtitle = when {
+                    biometricEnabled -> "已启用 · 与本机安全硬件绑定"
+                    masterPasswordSet -> "用指纹快速解锁，主密码仍为根验证"
+                    else -> "请先设置主密码"
+                },
+                checked = biometricEnabled,
+                isDark = isDark,
+                enabled = masterPasswordSet,
+                onDisabledClick = { onShowAlert("请先设置主密码，再启用指纹解锁", false) },
+                onCheckedChange = onToggleBiometric
             )
         }
 

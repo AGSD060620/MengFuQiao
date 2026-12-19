@@ -80,7 +80,15 @@ class AutoLockCoordinator(
         }
     }
 
-    fun onAppForeground() {
+    /**
+     * 回前台：后台超过 8 秒（且非系统 Intent 豁免）立即锁定；
+     * 未超时则必须重排前台无操作计时——onAppBackground 已取消旧计时，
+     * 若不重排，短暂切后台回来后将永远不再自动锁定（阶段3 复核补齐）。
+     */
+    fun onAppForeground(
+        isAuthenticated: Boolean = false,
+        isNewEntryDrawerOpen: Boolean = false
+    ) {
         backgroundLockJob?.cancel()
         backgroundLockJob = null
         val elapsed = if (backgroundTimestampMs > 0L) clock() - backgroundTimestampMs else 0L
@@ -94,6 +102,9 @@ class AutoLockCoordinator(
         if (shouldLock) {
             onLockedCleanup()
             onLock(false)
+        } else if (isAuthenticated) {
+            lastUserActivityMs = clock()
+            scheduleInactivityLock(isNewEntryDrawerOpen)
         }
     }
 

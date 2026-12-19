@@ -12,12 +12,9 @@ import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
 import androidx.annotation.RequiresApi
 import com.ricardo.mengfuqiao.LaClaveApp
+import com.ricardo.mengfuqiao.core.security.BiometricUnlockPolicy
 import com.ricardo.mengfuqiao.core.autofill.AssistStructureParser
 import com.ricardo.mengfuqiao.core.autofill.ParsedAutofillTarget
-import com.ricardo.mengfuqiao.core.autofill.UriNormalizer
-import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
-import com.ricardo.mengfuqiao.core.crypto.KeystoreEnvelopeManager
-import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,10 +29,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LaClaveAutofillService : AutofillService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    companion object {
-        private val probeRateLimiter = AutofillProbeRateLimiter(windowMs = 10_000L, maxProbes = 30)
-    }
 
     override fun onFillRequest(
         request: FillRequest,
@@ -92,7 +85,13 @@ class LaClaveAutofillService : AutofillService() {
                     )
                 )
 
-                val hasConfiguredMatch = probeHasConfiguredMatch(app, target)
+                // 阶段3 降级：存在性探测需 DEK 计算盲索引，而无认证不得解封 DEK，
+                // Service 内没有已认证 DEK，故不探测（hasConfiguredMatch 恒 false）。
+                // 影响：「仅在已关联项显示」开启时保持静默（可能漏提示）；
+                // 关闭时始终显示认证入口，匹配在认证后的 AutofillAuthActivity 内完成。
+                val hasConfiguredMatch = BiometricUnlockPolicy.autofillProbeAllowed(
+                    hasAuthenticatedDek = false
+                )
                 val promptStrategy = AutofillResolutionPolicy.resolveAuthPrompt(
                     hasConfiguredMatch = hasConfiguredMatch,
                     onlyBoundEnabled = settings.autofillOnlyBoundEnabled
@@ -143,61 +142,6 @@ class LaClaveAutofillService : AutofillService() {
         cancellationSignal.setOnCancelListener {
             completed.set(true)
             job.cancel()
-        }
-    }
-
-    /**
-     * 存在性探测：
-     * 1. 10s/30次抗预言机节流；
-     * 2. 盲索引优先查询且零接触主表密文列；3. 局部 DEK 用后即焚（finally 物理清零），对外仅收敛为单个布尔值。
-     */
-    private suspend fun probeHasConfiguredMatch(app: LaClaveApp, target: ParsedAutofillTarget): Boolean {
-        if (!probeRateLimiter.tryAcquire()) return false
-
-        val wrap = app.prefsRepo.getKeyWrap() ?: return false
-        val uriDao = app.database.vaultEntryUriDao()
-        var ephemeralDek: ByteArray? = null
-        return try {
-            ephemeralDek = KeystoreEnvelopeManager.unwrapDek(wrap.wrappedDek, wrap.wrapIv)
-            val dek = checkNotNull(ephemeralDek)
-            when (target) {
-                is ParsedAutofillTarget.App -> {
-                    val hash = VaultCryptoMapper.computeUriHash(dek, target.canonicalUri)
-                    uriDao.existsActiveByUriHashes(listOf(hash))
-                }
-                is ParsedAutofillTarget.Web -> {
-                    val baseDomain = target.normalized.baseDomain
-                    val candidates = buildList {
-                        add("https://${target.normalized.host}")
-                        if (baseDomain != null && baseDomain != target.normalized.host) {
-                            add("https://$baseDomain")
-                        }
-                    }
-                    val hashes = candidates.map { VaultCryptoMapper.computeUriHash(dek, it) }
-                    if (uriDao.existsActiveByUriHashes(hashes)) {
-                        true
-                    } else if (baseDomain != null) {
-                        val activeWebValues = uriDao.getActiveWebUriValues()
-                        var matchedSibling = false
-                        for (uriRow in activeWebValues) {
-                            val plainUri = runCatching { VaultCryptoMapper.decryptUriValue(uriRow, dek) }.getOrNull()
-                                ?: continue
-                            val boundBase = UriNormalizer.normalizeWebUri(plainUri)?.baseDomain
-                            if (boundBase == baseDomain) {
-                                matchedSibling = true
-                                break
-                            }
-                        }
-                        matchedSibling
-                    } else {
-                        false
-                    }
-                }
-            }
-        } catch (_: Exception) {
-            false
-        } finally {
-            AesGcmCipher.wipe(ephemeralDek)
         }
     }
 

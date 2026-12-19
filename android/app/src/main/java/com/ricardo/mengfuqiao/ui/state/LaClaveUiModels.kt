@@ -54,12 +54,20 @@ data class MasterPasswordState(
     val errorMessage: String? = null
 )
 
+/** 阶段3 指纹绑定状态：enabled 以 vault_meta 设备包裹 + Keystore 绑定密钥齐全为准 */
+data class BiometricState(
+    val enabled: Boolean = false,
+    val showEnablePrompt: Boolean = false,
+    val isProcessing: Boolean = false
+)
+
 data class LaClaveUiState(
     val isMigrationReady: Boolean = false,
     val isAuthPassed: Boolean = false,
     val isAutoLocked: Boolean = false,
     val migrationPromptPending: Boolean = false,
     val masterPassword: MasterPasswordState = MasterPasswordState(),
+    val biometric: BiometricState = BiometricState(),
     val settings: AppSettings = AppSettings(),
     val activeTab: MainTab = MainTab.HOME,
     val notes: List<PassNoteDto> = emptyList(),

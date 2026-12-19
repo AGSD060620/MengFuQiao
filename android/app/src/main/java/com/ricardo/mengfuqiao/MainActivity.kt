@@ -19,10 +19,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardo.mengfuqiao.core.crypto.CryptoJson
 import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
 import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
+import androidx.lifecycle.lifecycleScope
 import com.ricardo.mengfuqiao.ui.LaClaveRootScreen
+import com.ricardo.mengfuqiao.ui.state.BiometricEnablePrep
+import com.ricardo.mengfuqiao.ui.state.BiometricUnlockPrep
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogMode
 import com.ricardo.mengfuqiao.ui.state.LaClaveUiState
 import com.ricardo.mengfuqiao.ui.state.LaClaveViewModel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 
@@ -72,8 +76,57 @@ class MainActivity : FragmentActivity() {
         }
 
     private val activityLifecycleObserver = object : DefaultLifecycleObserver {
-        override fun onStart(owner: LifecycleOwner) = viewModel.autoLock.onAppForeground()
+        override fun onStart(owner: LifecycleOwner) = viewModel.onAppForeground()
         override fun onStop(owner: LifecycleOwner) = viewModel.autoLock.onAppBackground()
+    }
+
+    /**
+     * 指纹入口（阶段3）：已启用走 CryptoObject 解封；主密码未设置走一次性
+     * bootstrap 认证；未启用/不可用/密钥失效由 ViewModel 回退主密码入口。
+     */
+    private fun requestBiometricUnlock() {
+        lifecycleScope.launch {
+            when (val prep = viewModel.prepareBiometricUnlock()) {
+                is BiometricUnlockPrep.CryptoReady -> BiometricAuthHelper.authenticateWithCrypto(
+                    activity = this@MainActivity,
+                    cipher = prep.cipher,
+                    title = "指纹解锁",
+                    subtitle = "验证指纹以解锁梦浮桥",
+                    negativeButtonText = "使用主密码",
+                    onSuccess = { cipher -> viewModel.completeBiometricUnlock(cipher) },
+                    onError = { code, _ -> viewModel.onBiometricUnlockError(code) }
+                )
+                BiometricUnlockPrep.Bootstrap -> BiometricAuthHelper.authenticate(
+                    activity = this@MainActivity,
+                    onSuccess = viewModel::onBootstrapAuthenticated,
+                    onUnavailable = {
+                        viewModel.showAlert(
+                            "未检测到指纹或锁屏密码，请先在系统设置中设置锁屏密码",
+                            isBottom = true
+                        )
+                    }
+                )
+                BiometricUnlockPrep.HandledFallback -> Unit
+            }
+        }
+    }
+
+    /** 启用指纹绑定：CryptoObject 授权后包裹 DEK 存 vault_meta */
+    private fun requestEnableBiometric() {
+        lifecycleScope.launch {
+            when (val prep = viewModel.prepareBiometricEnable()) {
+                is BiometricEnablePrep.CryptoReady -> BiometricAuthHelper.authenticateWithCrypto(
+                    activity = this@MainActivity,
+                    cipher = prep.cipher,
+                    title = "启用指纹解锁",
+                    subtitle = "验证指纹以绑定此设备",
+                    negativeButtonText = "取消",
+                    onSuccess = { cipher -> viewModel.completeBiometricEnable(cipher) },
+                    onError = { code, _ -> viewModel.onBiometricEnableError(code) }
+                )
+                BiometricEnablePrep.Handled -> Unit
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,13 +163,8 @@ class MainActivity : FragmentActivity() {
                 state = uiState,
                 viewModel = viewModel,
                 appVersion = appVersion,
-                onRequestBiometric = {
-                    BiometricAuthHelper.authenticate(
-                        activity = this,
-                        onSuccess = viewModel::onBiometricAuthenticated,
-                        onUnavailable = { viewModel.showAlert("未检测到指纹或锁屏密码，请先在系统设置中设置锁屏密码", isBottom = true) }
-                    )
-                },
+                onRequestBiometric = { requestBiometricUnlock() },
+                onRequestEnableBiometric = { requestEnableBiometric() },
                 onRequestCreateExportFile = { suggestedName ->
                     createBackupLauncher.launch(suggestedName)
                 },

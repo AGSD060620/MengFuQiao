@@ -151,6 +151,27 @@ object VaultCryptoMapper {
     fun decryptTagName(dekBytes: ByteArray, tagId: Long, nameEnc: String): String =
         decryptField(dekBytes, nameEnc, fieldAad(tagId, "tag", 1, "nameEnc"))
 
+    /**
+     * 阶段6 密码历史密文（v2 格式，AAD 绑历史行ID+条目ID：
+     * 历史行被挪到其他条目或互换时认证失败，拒绝解密）。
+     */
+    fun passwordHistoryAad(historyId: Long, itemId: Long): ByteArray =
+        "$historyId|$itemId|password_history|1|passwordEnc".toByteArray(Charsets.UTF_8)
+
+    fun encryptPasswordHistory(
+        dekBytes: ByteArray,
+        historyId: Long,
+        itemId: Long,
+        password: String
+    ): String = encryptField(dekBytes, password, passwordHistoryAad(historyId, itemId))
+
+    fun decryptPasswordHistory(
+        dekBytes: ByteArray,
+        historyId: Long,
+        itemId: Long,
+        passwordEnc: String
+    ): String = decryptField(dekBytes, passwordEnc, passwordHistoryAad(historyId, itemId))
+
     fun extractCategories(notes: List<PassNoteDto>, nowMs: Long = System.currentTimeMillis()): List<CategoryEntity> {
         val map = linkedMapOf<String, String>()
         for (note in notes) {
@@ -211,7 +232,15 @@ object VaultCryptoMapper {
                     lastUsedAt = 0L,
                     createdAt = 0L,
                     tags = it.tags.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
-                        .distinct().sorted()
+                        .distinct().sorted(),
+                    // 历史行 id 为本地分配，规范哈希只校验密码与变更时间
+                    passwordHistory = it.passwordHistory
+                        .map { h -> h.copy(id = 0L) }
+                        .sortedWith(
+                            compareByDescending<com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto> {
+                                h -> h.changedAt
+                            }.thenBy { h -> h.password }
+                        )
                 )
             }
             .sortedBy { it.id }

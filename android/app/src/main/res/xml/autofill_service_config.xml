@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="com.jc.laclave.MainActivity"
+    android:settingsActivity="com.ricardo.mengfuqiao.MainActivity"
     android:supportsInlineSuggestions="true">
 
     <!-- 兼容无内部第三方填充开关的第三方及 OEM 浏览器（刻意排除 com.android.chrome 以免干扰其原生自动填充模式） -->

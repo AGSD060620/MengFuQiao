@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">梦浮桥</string>
     <string name="title_activity_main">梦浮桥</string>
-    <string name="package_name">com.jc.laclave</string>
-    <string name="custom_url_scheme">com.jc.laclave</string>
+    <string name="package_name">com.ricardo.mengfuqiao</string>
+    <string name="custom_url_scheme">com.ricardo.mengfuqiao</string>
 </resources>

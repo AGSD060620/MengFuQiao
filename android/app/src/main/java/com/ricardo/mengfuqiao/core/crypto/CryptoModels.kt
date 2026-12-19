@@ -111,7 +111,16 @@ data class BackupKdfDto(
     val algorithm: String = "PBKDF2",
     val hash: String = "SHA-256",
     val iterations: Int = 600_000,
-    val salt: String
+    val salt: String,
+    // ---- 阶段8 备份 v3 Argon2id（旧 PBKDF2 备份无此字段，取 0 兼容读取）----
+    /** Argon2id 内存参数（KiB）；PBKDF2 时为 0 且不写入 JSON */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val memoryKiB: Int = 0,
+    /** Argon2id 并行度；PBKDF2 时为 0 且不写入 JSON */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val parallelism: Int = 0
 )
 
 @Serializable
@@ -129,7 +138,21 @@ data class BackupV2PackageDto(
     val kdf: BackupKdfDto,
     val crypto: BackupCryptoDto,
     val ciphertext: String,
-    val checksum: String
+    val checksum: String,
+    // ---- 阶段8 恢复预检条目数预览（v3 写入并以 AAD 绑定包头，篡改即认证失败；
+    // 旧 v2 备份无此字段为 null，预检时显示「未知，解密后确认」）----
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val itemCount: Int? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val loginCount: Int? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val assetCount: Int? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val totpCount: Int? = null
 )
 
 data class BackupImportResult(

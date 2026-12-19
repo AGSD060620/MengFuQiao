@@ -122,7 +122,7 @@ fun SettingsScreen(
     val isDark = settings.themeMode == "dark"
     val dimens = LocalLaClaveDimens.current
     val context = LocalContext.current
-    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val fontSizeIconTint = adaptAccentColor(Color(0xFFFF3B30), isDark)
     val autofillServiceTint = adaptAccentColor(Color(0xFF007AFF), isDark)
 
@@ -186,7 +186,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 25.dp, end = 25.dp, top = 15.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
     ) {
         ExemptLargeOnlyFontScale {
             val exemptDimens = LocalLaClaveDimens.current
@@ -714,7 +714,7 @@ private fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
-    val titleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val titleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     Column {
         if (headerTrailing != null) {
             Row(
@@ -741,7 +741,7 @@ private fun SettingsGroup(
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }
-        val border = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
+        val border = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -756,7 +756,7 @@ private fun SettingsGroup(
 
 @Composable
 private fun SettingsDivider(isDark: Boolean) {
-    HorizontalDivider(color = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFF0F0F0))
+    HorizontalDivider(color = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5))
 }
 
 @Composable
@@ -776,7 +776,7 @@ private fun SettingSwitchRow(
 ) {
     val dimens = LocalLaClaveDimens.current
     val resolvedTint = adaptAccentColor(iconTint, isDark)
-    val subtitleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val subtitleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -837,7 +837,7 @@ private fun SettingActionRow(
 ) {
     val dimens = LocalLaClaveDimens.current
     val resolvedTint = adaptAccentColor(iconTint, isDark)
-    val subtitleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val subtitleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     Row(
         modifier = Modifier
             .fillMaxWidth()

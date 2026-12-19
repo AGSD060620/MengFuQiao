@@ -141,6 +141,20 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
+            vaultRepo.associations.collect { associations ->
+                _uiState.update { state ->
+                    state.copy(
+                        associations = if (state.isAuthPassed) {
+                            associations
+                        } else {
+                            emptyList()
+                        }
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
             vaultRepo.notes.collect { notes ->
                 _uiState.update { state ->
                     if (state.isAuthPassed) hasActiveEntriesCached = notes.isNotEmpty()
@@ -787,6 +801,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAuthPassed = false,
                 isAutoLocked = isAutoLocked,
                 notes = emptyList(),
+                associations = emptyList(),
                 categories = emptyList(),
                 visiblePasswordIds = emptySet(),
                 isEditorOpen = false,
@@ -1037,7 +1052,82 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** 阶段5：保存扩展资产（payload 整包加密落盘，见 VaultCryptoMapper） */
+    // ---- 阶段6：密码历史 ----
+
+    fun restorePasswordHistory(itemId: Long, historyId: Long) {
+        viewModelScope.launch {
+            val ok = runCatching {
+                vaultRepo.restorePasswordHistory(itemId, historyId)
+            }.getOrDefault(false)
+            showAlert(
+                if (ok) "已恢复历史密码，当前密码已留存" else "恢复失败，请重试",
+                isBottom = true
+            )
+        }
+    }
+
+    fun deletePasswordHistory(itemId: Long, historyId: Long) {
+        viewModelScope.launch {
+            runCatching { vaultRepo.deletePasswordHistory(itemId, historyId) }
+                .onSuccess { showAlert("已删除该条历史", isBottom = true) }
+                .onFailure { showAlert("删除失败，请重试", isBottom = true) }
+        }
+    }
+
+    fun clearPasswordHistory(itemId: Long) {
+        viewModelScope.launch {
+            runCatching { vaultRepo.clearPasswordHistory(itemId) }
+                .onSuccess { showAlert("密码历史已清空", isBottom = true) }
+                .onFailure { showAlert("清空失败，请重试", isBottom = true) }
+        }
+    }
+
+    // ---- 阶段7：自动填充关联管理 ----
+
+    fun addAssociation(entryId: Long, rawInput: String, forceType: Int?) {
+        viewModelScope.launch {
+            val error = runCatching {
+                vaultRepo.addAssociation(entryId, rawInput, forceType)
+            }.getOrElse { "关联保存失败，请重试" }
+            showAlert(error ?: "已添加关联", isBottom = true)
+        }
+    }
+
+    fun updateAssociation(
+        uriId: Long,
+        entryId: Long,
+        rawInput: String,
+        forceType: Int?
+    ) {
+        viewModelScope.launch {
+            val error = runCatching {
+                vaultRepo.updateAssociation(uriId, entryId, rawInput, forceType)
+            }.getOrElse { "关联保存失败，请重试" }
+            showAlert(error ?: "关联已更新", isBottom = true)
+        }
+    }
+
+    fun removeAssociation(uriId: Long) {
+        viewModelScope.launch {
+            runCatching { vaultRepo.removeAssociation(uriId) }
+                .onSuccess { showAlert("已解除关联", isBottom = true) }
+                .onFailure { showAlert("解除失败，请重试", isBottom = true) }
+        }
+    }
+
+    fun clearAutoLearnedAssociations() {
+        viewModelScope.launch {
+            val count = runCatching {
+                vaultRepo.clearAutoLearnedAssociations()
+            }.getOrDefault(0)
+            showAlert(
+                if (count > 0) "已解除 $count 条自动记忆关联" else "没有自动记忆关联",
+                isBottom = true
+            )
+        }
+    }
+
+    /** 阶段5/6：保存扩展资产/动态密钥（payload 整包加密落盘，见 VaultCryptoMapper） */
     fun saveAsset(asset: PassNoteDto) {
         viewModelScope.launch {
             runCatching { vaultRepo.upsertNote(asset) }

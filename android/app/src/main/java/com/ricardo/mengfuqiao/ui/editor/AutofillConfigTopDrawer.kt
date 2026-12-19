@@ -161,11 +161,11 @@ fun AutofillConfigTopDrawer(
         }
     }
     val accent = parseHexColor(latchedAccentHex, fallback = Color(0xFF007AFF), isDark = isDark)
-    val muted = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val muted = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val drawerBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-    val slotBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
-    val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFF0F0F0)
-    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
+    val slotBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
+    val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
 
     var workingUris by remember(isOpen) { mutableStateOf(initialUris.distinct()) }
     var newlyAddedUri by remember(isOpen) { mutableStateOf<String?>(null) }
@@ -898,14 +898,14 @@ private fun TopDrawerClearButton(
         modifier = modifier
             .size(22.dp)
             .clip(CircleShape)
-            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA))
+            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
             .jellyClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = "清空",
-            tint = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93),
+            tint = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D),
             modifier = Modifier.size(13.dp)
         )
     }

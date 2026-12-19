@@ -66,6 +66,8 @@ import com.ricardo.mengfuqiao.ui.components.LaClaveConfirmDialog
 import com.ricardo.mengfuqiao.ui.editor.AutofillConfigTopDrawer
 import com.ricardo.mengfuqiao.ui.editor.PassEditorDrawer
 import com.ricardo.mengfuqiao.data.vault.AssetLogic
+import com.ricardo.mengfuqiao.data.vault.TOTP_ITEM_TYPE
+import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import com.ricardo.mengfuqiao.ui.passwords.PasswordListScreen
 import com.ricardo.mengfuqiao.ui.vault.VaultAssetScreen
 import com.ricardo.mengfuqiao.data.vault.VaultSortMode
@@ -246,7 +248,27 @@ fun LaClaveRootScreen(
                                         },
                                         onCreateCategory = viewModel::createCategory,
                                         onRenameCategory = viewModel::renameCategory,
-                                        onDeleteCategory = viewModel::deleteCategory
+                                        onDeleteCategory = viewModel::deleteCategory,
+                                        onRestoreHistory = { note, entry ->
+                                            viewModel.restorePasswordHistory(
+                                                note.id, entry.id
+                                            )
+                                        },
+                                        onDeleteHistory = { note, entry ->
+                                            viewModel.deletePasswordHistory(
+                                                note.id, entry.id
+                                            )
+                                        },
+                                        onClearHistory = { note ->
+                                            viewModel.clearPasswordHistory(note.id)
+                                        },
+                                        onCopyHistory = { note, entry ->
+                                            viewModel.copySensitive(
+                                                context, entry.password,
+                                                "历史密码已复制，60 秒后自动清除",
+                                                noteId = note.id
+                                            )
+                                        }
                                     )
 
                                     MainTab.VAULT -> VaultAssetScreen(
@@ -266,6 +288,23 @@ fun LaClaveRootScreen(
                                                 context, value,
                                                 "$label 已复制，60 秒后自动清除",
                                                 noteId = asset.id
+                                            )
+                                        },
+                                        totps = TotpLogic.totpsOf(state.notes),
+                                        onSaveTotp = viewModel::saveAsset,
+                                        onToggleFavoriteTotp = { item ->
+                                            viewModel.setNoteFavorite(
+                                                item.id, !item.isFavorite
+                                            )
+                                        },
+                                        onDeleteTotp = { id ->
+                                            viewModel.requestDeleteNote(id)
+                                        },
+                                        onCopyTotpCode = { item, code ->
+                                            viewModel.copySensitive(
+                                                context, code,
+                                                "验证码已复制，60 秒后自动清除",
+                                                noteId = item.id
                                             )
                                         }
                                     )
@@ -297,7 +336,14 @@ fun LaClaveRootScreen(
                                             }
                                         },
                                         onBeforeExternalJump = { viewModel.autoLock.isSystemIntentActive = true },
-                                        onShowAlert = { msg, isBottom -> viewModel.showAlert(msg, isBottom) }
+                                        onShowAlert = { msg, isBottom -> viewModel.showAlert(msg, isBottom) },
+                                        loginNotes = AssetLogic.loginNotesOf(state.notes),
+                                        associations = state.associations,
+                                        onAddAssociation = viewModel::addAssociation,
+                                        onUpdateAssociation = viewModel::updateAssociation,
+                                        onRemoveAssociation = viewModel::removeAssociation,
+                                        onClearAutoLearnedAssociations =
+                                            viewModel::clearAutoLearnedAssociations
                                     )
                                 }
                             }
@@ -497,10 +543,18 @@ fun LaClaveRootScreen(
                 LaClaveConfirmDialog(
                     isDark = isDark,
                     visible = state.deleteConfirmNoteId != null,
-                    title = if (state.notes.any {
-                        it.id == state.deleteConfirmNoteId &&
-                            com.ricardo.mengfuqiao.data.vault.AssetType.isAssetType(it.itemType)
-                    }) "确认删除此资产？" else "确认删除此账号？",
+                    title = when {
+                        state.notes.any {
+                            it.id == state.deleteConfirmNoteId &&
+                                it.itemType == TOTP_ITEM_TYPE
+                        } -> "确认删除此动态密钥？"
+                        state.notes.any {
+                            it.id == state.deleteConfirmNoteId &&
+                                com.ricardo.mengfuqiao.data.vault.AssetType
+                                    .isAssetType(it.itemType)
+                        } -> "确认删除此资产？"
+                        else -> "确认删除此账号？"
+                    },
                     message = "此操作不可逆，删除后数据将无法找回。",
                     confirmText = "确认删除",
                     confirmColor = adaptAccentColor(Color(0xFFA10022), isDark),

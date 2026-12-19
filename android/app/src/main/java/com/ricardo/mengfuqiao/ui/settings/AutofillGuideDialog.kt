@@ -125,8 +125,8 @@ fun AutofillGuideDialog(
         val accentBlue = adaptAccentColor(Color(0xFF007AFF), isDark)
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
         val subtitleGray = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF6E6E73)
-        val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
-        val closeBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
+        val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+        val closeBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
 
         // 弹窗字号固定为大字号再提档，不随全局字号设置波动
         val titleSize = 23.sp

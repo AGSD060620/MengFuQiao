@@ -169,8 +169,8 @@ class MainActivity : FragmentActivity() {
         lifecycle.addObserver(activityLifecycleObserver)
 
         val appVersion = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2.5"
-        }.getOrDefault("1.2.5")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
+        }.getOrDefault("2.0.0")
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

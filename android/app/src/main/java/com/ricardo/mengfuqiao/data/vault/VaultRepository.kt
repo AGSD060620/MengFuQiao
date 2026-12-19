@@ -6,6 +6,12 @@ import com.ricardo.mengfuqiao.core.autofill.UriNormalizer
 import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto
+import androidx.room.withTransaction
+import com.ricardo.mengfuqiao.data.backup.RestoreLogic
+import com.ricardo.mengfuqiao.data.backup.RestoreMode
+import com.ricardo.mengfuqiao.data.backup.RestoreSummary
+import com.ricardo.mengfuqiao.data.backup.StagedRestore
+import com.ricardo.mengfuqiao.data.db.LaClaveDatabase
 import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.db.dao.VaultDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultEntryUriDao
@@ -30,7 +36,9 @@ data class CategoryInfo(val id: Long, val name: String, val colorHex: String)
  */
 class VaultRepository(
     private val vaultDao: VaultDao,
-    private val uriDao: VaultEntryUriDao
+    private val uriDao: VaultEntryUriDao,
+    /** 阶段8 原子恢复的事务边界；为空时退化为顺序写入（仅测试构造） */
+    private val database: LaClaveDatabase? = null
 ) {
 
     private val mutex = Mutex()
@@ -712,39 +720,84 @@ class VaultRepository(
         }
     }
 
-    suspend fun mergeImportedNotes(imported: List<PassNoteDto>) = mutex.withLock {
+    /** 合并导入（智能转换等既有入口）：与备份合并恢复走同一原子路径 */
+    suspend fun mergeImportedNotes(imported: List<PassNoteDto>) {
+        restoreImportedNotes(imported, RestoreMode.MERGE)
+    }
+
+    /**
+     * 阶段8 原子恢复：先在内存算出完整暂存集并预加密全部实体（失败时
+     * 尚未触碰数据库），再在单一 Room 事务内写入并回读校验条目数与
+     * 规范哈希；任一步失败事务整体回滚，现有保险库不被覆盖，
+     * 内存状态保持原样。vault_meta（主密码/指纹包裹）不受恢复影响，
+     * 恢复条目以当前 DEK 重新加密落盘。
+     */
+    suspend fun restoreImportedNotes(
+        imported: List<PassNoteDto>,
+        mode: RestoreMode
+    ): RestoreSummary = mutex.withLock {
         withContext(Dispatchers.IO) {
             val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            val merged = mergeNotesPreservingUris(_notes.value, imported)
+            val current = _notes.value
             val now = System.currentTimeMillis()
-            val categories = VaultCryptoMapper.extractCategories(merged, now)
-            val existingById = vaultDao.getActiveEntries().associateBy { it.id }
-            val entities = merged.map {
+            val finalNotes = RestoreLogic.buildFinalNotes(current, imported, mode, now)
+            val summary = RestoreLogic.summarize(current, imported, finalNotes, mode)
+
+            // 预加密：加密/映射失败发生在写库之前，现有库原样保留
+            val categories = VaultCryptoMapper.extractCategories(finalNotes, now)
+            val existingById = if (mode == RestoreMode.MERGE) {
+                vaultDao.getActiveEntries().associateBy { it.id }
+            } else {
+                emptyMap()
+            }
+            val entities = finalNotes.map {
                 VaultCryptoMapper.toEntity(it, dek, now, existing = existingById[it.id])
             }
-            vaultDao.saveCategoriesAndEntries(categories, entities)
-            for (note in merged) {
-                if (note.itemType == LOGIN_ITEM_TYPE) {
-                    syncUrisForNote(note, dek, now)
-                    syncHistoryForNoteLocked(dek, note)
+            val expectedHash = VaultCryptoMapper.computeCanonicalNotesSha256(finalNotes)
+
+            val staged = StagedRestore(current)
+            staged.switchToSuspend(finalNotes) { stagedNotes ->
+                val writeBlock: suspend () -> Unit = {
+                    if (mode == RestoreMode.REPLACE) {
+                        vaultDao.clearAllPasswordHistory()
+                        vaultDao.clearAllUris()
+                        vaultDao.clearAllEntryTags()
+                        vaultDao.clearAllEntries()
+                        vaultDao.clearAllTags()
+                        vaultDao.clearAllCategories()
+                    }
+                    vaultDao.saveCategoriesAndEntries(categories, entities)
+                    for (note in stagedNotes) {
+                        if (note.itemType == LOGIN_ITEM_TYPE) {
+                            syncUrisForNote(note, dek, now)
+                            syncHistoryForNoteLocked(dek, note)
+                        }
+                        syncTagsForNote(note, dek, now)
+                    }
+                    // 回填导入分类的 nameEnc 与条目 categoryId
+                    for (cat in vaultDao.getAllCategories()) {
+                        val ensured = ensureCategoryLocked(cat.name, cat.colorHex, dek, now)
+                        vaultDao.reassignEntriesCategory(cat.name, cat.name, ensured.id)
+                    }
+                    // 事务内回读校验：不一致抛错触发整体回滚
+                    val reloaded = loadNotesLocked(dek)
+                    check(reloaded.size == stagedNotes.size) {
+                        "恢复校验失败：条目数不一致，已回滚"
+                    }
+                    check(
+                        VaultCryptoMapper.computeCanonicalNotesSha256(reloaded) ==
+                            expectedHash
+                    ) { "恢复校验失败：内容哈希不一致，已回滚" }
                 }
-                syncTagsForNote(note, dek, now)
+                val db = database
+                if (db != null) db.withTransaction { writeBlock() } else writeBlock()
             }
-            // 回填导入分类的 nameEnc 与条目 categoryId
-            for (cat in vaultDao.getAllCategories()) {
-                val ensured = ensureCategoryLocked(cat.name, cat.colorHex, dek, now)
-                vaultDao.reassignEntriesCategory(cat.name, cat.name, ensured.id)
-            }
+
+            // 事务提交成功后才切换内存状态（以落盘为准回读，历史 id 已重分配）
+            _notes.value = loadNotesLocked(dek)
             refreshCategoriesLocked()
             refreshAssociationsLocked(dek)
-            // 历史行 id 在同步时可能重新分配，以落盘为准回读
-            _notes.value = merged.map { note ->
-                if (note.itemType == LOGIN_ITEM_TYPE) {
-                    note.copy(passwordHistory = loadHistoryLocked(dek, note.id))
-                } else {
-                    note
-                }
-            }
+            summary
         }
     }
 
@@ -776,79 +829,13 @@ class VaultRepository(
 
     companion object {
         /**
-         * 合并外部/老版本备份时保留同 id 条目的本地既有 URI 绑定（绝不被老备份空列表清空）
+         * 合并外部/老版本备份时保留同 id 条目的本地既有 URI 绑定
+         * （实现见 RestoreLogic，此处保留既有调用入口）
          */
         fun mergeNotesPreservingUris(
             existingNotes: List<PassNoteDto>,
             importedNotes: List<PassNoteDto>
-        ): List<PassNoteDto> {
-            val merged = existingNotes.toMutableList()
-            for (item in importedNotes) {
-                val idx = merged.indexOfFirst { it.id == item.id }
-                if (idx >= 0) {
-                    val existing = merged[idx]
-                    // 阶段5：同 id 类型不一致（旧备份 login 撞本地资产等）时保留本地，
-                    // 绝不跨类型覆盖导致 payload 丢失
-                    if (existing.itemType != item.itemType) continue
-                    val combinedUris = (existing.uris + item.uris)
-                        .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
-                        .distinct()
-                    // 阶段6：历史取并集；导入密码覆盖本地时本地旧密码补入历史
-                    val overwriteArchive =
-                        PasswordHistoryLogic.archiveOnImportOverwrite(
-                            localPassword = existing.password,
-                            importedPassword = item.password,
-                            localUpdatedAt = existing.updatedAt,
-                            nowMs = System.currentTimeMillis()
-                        )
-                    val mergedHistory = PasswordHistoryLogic.merge(
-                        existing.passwordHistory,
-                        item.passwordHistory +
-                            listOfNotNull(overwriteArchive)
-                    )
-                    merged[idx] = item.copy(
-                        uris = combinedUris,
-                        passwordHistory = if (item.itemType == LOGIN_ITEM_TYPE) {
-                            mergedHistory
-                        } else {
-                            emptyList()
-                        },
-                        // 导入合并保留本地收藏/最近使用，标签取并集，创建时间取较早者
-                        isFavorite = existing.isFavorite || item.isFavorite,
-                        lastUsedAt = maxOf(existing.lastUsedAt, item.lastUsedAt),
-                        createdAt = listOf(existing.createdAt, item.createdAt)
-                            .filter { it > 0L }.minOrNull() ?: 0L,
-                        tags = (existing.tags + item.tags)
-                            .distinctBy { it.lowercase() }
-                    )
-                } else {
-                    val cleanUris = item.uris
-                        .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
-                        .distinct()
-                    merged.add(
-                        item.copy(
-                            uris = if (item.itemType != LOGIN_ITEM_TYPE) {
-                                emptyList()
-                            } else {
-                                cleanUris
-                            },
-                            passwordHistory = if (item.itemType == LOGIN_ITEM_TYPE) {
-                                PasswordHistoryLogic.capped(item.passwordHistory)
-                            } else {
-                                emptyList()
-                            },
-                            // 导入资产/动态密钥统一归入系统分类，不污染密码页分类
-                            category = if (item.itemType != LOGIN_ITEM_TYPE) {
-                                ASSET_CATEGORY_NAME
-                            } else {
-                                item.category
-                            }
-                        )
-                    )
-                }
-            }
-            return merged
-        }
+        ): List<PassNoteDto> =
+            RestoreLogic.mergeNotesPreservingUris(existingNotes, importedNotes)
     }
 }
-

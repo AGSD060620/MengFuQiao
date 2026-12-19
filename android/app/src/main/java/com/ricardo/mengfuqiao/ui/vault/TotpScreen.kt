@@ -130,9 +130,9 @@ fun TotpSection(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -245,9 +245,9 @@ private fun TotpChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.surfaceContainer
             )
-            .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -278,13 +278,13 @@ private fun TotpCard(
             .clickable(onClick = onClick)
             .border(
                 1.dp,
-                Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f))
-                ),
+                MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(20.dp)
             ),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {

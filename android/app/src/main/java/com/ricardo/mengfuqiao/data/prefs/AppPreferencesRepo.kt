@@ -26,7 +26,9 @@ data class AppSettings(
     val autofillAutoLearnEnabled: Boolean = true,
     val autofillInlineEnabled: Boolean = true,
     val autofillOnlyBoundEnabled: Boolean = false,
-    val autofillCompatBrowserSaveEnabled: Boolean = false
+    val autofillCompatBrowserSaveEnabled: Boolean = false,
+    /** 阶段4 第一页排序方式（VaultSortMode 枚举名，非敏感偏好） */
+    val passwordSortMode: String = "NAME"
 )
 
 /**
@@ -46,6 +48,7 @@ class AppPreferencesRepo(context: Context) {
         val AUTOFILL_INLINE = booleanPreferencesKey("autofill_inline")
         val AUTOFILL_ONLY_BOUND = booleanPreferencesKey("autofill_only_bound")
         val AUTOFILL_COMPAT_BROWSER_SAVE = booleanPreferencesKey("autofill_compat_browser_save")
+        val PASSWORD_SORT_MODE = stringPreferencesKey("password_sort_mode")
 
         val KEY_WRAP_JSON = stringPreferencesKey("key_wrap_json")
         val NATIVE_MIGRATION_DONE = booleanPreferencesKey("native_migration_v2_done")
@@ -64,7 +67,8 @@ class AppPreferencesRepo(context: Context) {
             autofillAutoLearnEnabled = prefs[Keys.AUTOFILL_AUTO_LEARN] ?: true,
             autofillInlineEnabled = prefs[Keys.AUTOFILL_INLINE] ?: true,
             autofillOnlyBoundEnabled = prefs[Keys.AUTOFILL_ONLY_BOUND] ?: false,
-            autofillCompatBrowserSaveEnabled = prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] ?: false
+            autofillCompatBrowserSaveEnabled = prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] ?: false,
+            passwordSortMode = prefs[Keys.PASSWORD_SORT_MODE] ?: "NAME"
         )
     }
 
@@ -130,7 +134,8 @@ class AppPreferencesRepo(context: Context) {
                 autofillAutoLearnEnabled = prefs[Keys.AUTOFILL_AUTO_LEARN] ?: true,
                 autofillInlineEnabled = prefs[Keys.AUTOFILL_INLINE] ?: true,
                 autofillOnlyBoundEnabled = prefs[Keys.AUTOFILL_ONLY_BOUND] ?: false,
-                autofillCompatBrowserSaveEnabled = prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] ?: false
+                autofillCompatBrowserSaveEnabled = prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] ?: false,
+                passwordSortMode = prefs[Keys.PASSWORD_SORT_MODE] ?: "NAME"
             )
             val updated = transform(current)
             prefs[Keys.THEME_MODE] = updated.themeMode
@@ -142,6 +147,7 @@ class AppPreferencesRepo(context: Context) {
             prefs[Keys.AUTOFILL_INLINE] = updated.autofillInlineEnabled
             prefs[Keys.AUTOFILL_ONLY_BOUND] = updated.autofillOnlyBoundEnabled
             prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] = updated.autofillCompatBrowserSaveEnabled
+            prefs[Keys.PASSWORD_SORT_MODE] = updated.passwordSortMode
         }
     }
 

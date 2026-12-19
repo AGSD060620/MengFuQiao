@@ -2,6 +2,7 @@ package com.ricardo.mengfuqiao.ui.state
 
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
+import com.ricardo.mengfuqiao.data.vault.CategoryInfo
 
 enum class MainTab { HOME, SETTINGS }
 
@@ -42,7 +43,11 @@ data class EditorDraft(
     val account: String = "",
     val password: String = "",
     val extra: String = "",
-    val iconBase64: String? = null
+    val iconBase64: String? = null,
+    /** 阶段4：标签输入文本（逗号分隔，保存时解析） */
+    val tagsInput: String = "",
+    /** 阶段4：收藏标记（编辑时透传，避免保存重置收藏） */
+    val isFavorite: Boolean = false
 )
 
 enum class MasterPasswordDialogMode { NONE, SETUP, VERIFY, CHANGE }
@@ -71,6 +76,8 @@ data class LaClaveUiState(
     val settings: AppSettings = AppSettings(),
     val activeTab: MainTab = MainTab.HOME,
     val notes: List<PassNoteDto> = emptyList(),
+    /** 阶段4 分类列表（含空分类；锁定态为空） */
+    val categories: List<CategoryInfo> = emptyList(),
     val visiblePasswordIds: Set<Long> = emptySet(),
     val isEditorOpen: Boolean = false,
     val editingNoteId: Long? = null,

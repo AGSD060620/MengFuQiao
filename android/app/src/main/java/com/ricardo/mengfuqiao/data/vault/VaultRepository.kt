@@ -7,6 +7,9 @@ import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.db.dao.VaultDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultEntryUriDao
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
+import com.ricardo.mengfuqiao.data.db.entities.TagEntity
+import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** 分类概览（解锁态内存）：名称来自 categories 表，含无条目的空分类 */
+data class CategoryInfo(val id: Long, val name: String, val colorHex: String)
 
 /**
  * 加密密码库仓库：Mutex 串行化 Room 加密读写，锁屏即时清零内存 DEK 与明文缓存
@@ -29,6 +35,9 @@ class VaultRepository(
     private val _notes = MutableStateFlow<List<PassNoteDto>>(emptyList())
     val notes: StateFlow<List<PassNoteDto>> = _notes.asStateFlow()
 
+    private val _categories = MutableStateFlow<List<CategoryInfo>>(emptyList())
+    val categories: StateFlow<List<CategoryInfo>> = _categories.asStateFlow()
+
     suspend fun unlockWithDek(dekBytes: ByteArray): List<PassNoteDto> = mutex.withLock {
         withContext(Dispatchers.IO) {
             AesGcmCipher.wipe(activeDek)
@@ -36,23 +45,47 @@ class VaultRepository(
             activeDek = copy
 
             val entities = vaultDao.getActiveEntries()
-            val urisByEntryId = uriDao.getAllUris().groupBy { it.entryId }
-            val decrypted = entities.map { entity ->
-                val noteUris = urisByEntryId[entity.id]
-                    .orEmpty()
-                    .mapNotNull { row ->
-                        runCatching { VaultCryptoMapper.decryptUriValue(row, copy) }.getOrNull()
-                    }
-                    .distinct()
-                VaultCryptoMapper.toDto(entity, copy).copy(uris = noteUris)
-            }
+            val decrypted = loadNotesLocked(copy, entities)
             _notes.value = decrypted
+            refreshCategoriesLocked()
             // 阶段2：解锁后渐进重加密旧格式字段为 v2(AAD)，逐条原子 upsert，中断下次续做；
             // 同时回填分类名密文 nameEnc（v3 双写过渡）。
             runCatching { upgradeLegacyFieldsLocked(entities, decrypted, copy) }
             runCatching { backfillCategoryNameEncLocked(copy) }
             decrypted
         }
+    }
+
+    /** 全量解密条目并拼装 URI 绑定与标签（标签名密文仅在此解锁态内存中解密） */
+    private suspend fun loadNotesLocked(
+        dek: ByteArray,
+        entities: List<com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity> =
+            vaultDao.getActiveEntries()
+    ): List<PassNoteDto> {
+        val urisByEntryId = uriDao.getAllUris().groupBy { it.entryId }
+        val tagNameById = vaultDao.getAllTags().mapNotNull { tag ->
+            runCatching { tag.id to VaultCryptoMapper.decryptTagName(dek, tag.id, tag.nameEnc) }
+                .getOrNull()
+        }.toMap()
+        val tagsByEntryId = vaultDao.getAllEntryTags().groupBy({ it.entryId }, { it.tagId })
+        return entities.map { entity ->
+            val noteUris = urisByEntryId[entity.id]
+                .orEmpty()
+                .mapNotNull { row ->
+                    runCatching { VaultCryptoMapper.decryptUriValue(row, dek) }.getOrNull()
+                }
+                .distinct()
+            val noteTags = tagsByEntryId[entity.id].orEmpty()
+                .mapNotNull { tagNameById[it] }
+                .distinctBy { it.lowercase() }
+                .sortedBy { it.lowercase() }
+            VaultCryptoMapper.toDto(entity, dek).copy(uris = noteUris, tags = noteTags)
+        }
+    }
+
+    private suspend fun refreshCategoriesLocked() {
+        _categories.value = vaultDao.getAllCategories()
+            .map { CategoryInfo(it.id, it.name, it.colorHex) }
     }
 
     private suspend fun upgradeLegacyFieldsLocked(
@@ -89,6 +122,7 @@ class VaultRepository(
         AesGcmCipher.wipe(activeDek)
         activeDek = null
         _notes.value = emptyList()
+        _categories.value = emptyList()
     }
 
     /**
@@ -105,17 +139,8 @@ class VaultRepository(
     suspend fun refreshAllFromDiskIfUnlocked() = mutex.withLock {
         val dek = activeDek ?: return@withLock
         withContext(Dispatchers.IO) {
-            val entities = vaultDao.getActiveEntries()
-            val urisByEntryId = uriDao.getAllUris().groupBy { it.entryId }
-            _notes.value = entities.map { entity ->
-                val noteUris = urisByEntryId[entity.id]
-                    .orEmpty()
-                    .mapNotNull { row ->
-                        runCatching { VaultCryptoMapper.decryptUriValue(row, dek) }.getOrNull()
-                    }
-                    .distinct()
-                VaultCryptoMapper.toDto(entity, dek).copy(uris = noteUris)
-            }
+            _notes.value = loadNotesLocked(dek)
+            refreshCategoriesLocked()
         }
     }
 
@@ -123,37 +148,36 @@ class VaultRepository(
         withContext(Dispatchers.IO) {
             val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
             val now = System.currentTimeMillis()
-            val catName = note.category.ifBlank { "未分类" }
+            val catName = note.category.trim().ifBlank { "未分类" }
             val existingCat = vaultDao.getAllCategories().find { it.name == catName }
             val catColor = note.color ?: existingCat?.colorHex ?: VibrantColors.PALETTE[0]
             val cleanUris = note.uris
                 .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
                 .distinct()
-            val normalizedNote = note.copy(category = catName, color = catColor, updatedAt = now, uris = cleanUris)
-
-            val existingEntry = vaultDao.getEntryById(normalizedNote.id)
-            vaultDao.saveCategoriesAndEntries(
-                categories = listOf(
-                    CategoryEntity(
-                        id = existingCat?.id ?: 0L,
-                        name = catName,
-                        colorHex = catColor,
-                        sortOrder = existingCat?.sortOrder ?: 0,
-                        updatedAt = now,
-                        nameEnc = existingCat?.let { cat ->
-                            VaultCryptoMapper.encryptField(
-                                dek, catName,
-                                VaultCryptoMapper.fieldAad(cat.id, "category", 1, "nameEnc")
-                            )
-                        }
-                    )
+            val existingEntry = vaultDao.getEntryById(note.id)
+            val normalizedNote = note.copy(
+                category = catName,
+                color = catColor,
+                updatedAt = now,
+                uris = cleanUris,
+                tags = VaultListLogic.parseTagsInput(
+                    VaultListLogic.formatTagsInput(note.tags)
                 ),
-                entries = listOf(
-                    VaultCryptoMapper.toEntity(normalizedNote, dek, now, existing = existingEntry)
-                        .copy(categoryId = existingCat?.id ?: existingEntry?.categoryId)
-                )
+                createdAt = existingEntry?.createdAt
+                    ?: note.createdAt.takeIf { it > 0L }
+                    ?: now,
+                lastUsedAt = maxOf(note.lastUsedAt, existingEntry?.lastUsedAt ?: 0L)
+            )
+
+            // 先确保分类行存在并取得 id，使 nameEnc 可绑 id 加密、条目 categoryId 准确
+            val category = ensureCategoryLocked(catName, catColor, dek, now)
+            vaultDao.upsertEntry(
+                VaultCryptoMapper.toEntity(normalizedNote, dek, now, existing = existingEntry)
+                    .copy(categoryId = category.id)
             )
             syncUrisForNote(normalizedNote, dek, now)
+            syncTagsForNote(normalizedNote, dek, now)
+            refreshCategoriesLocked()
 
             val updated = _notes.value.toMutableList()
             val idx = updated.indexOfFirst { it.id == normalizedNote.id }
@@ -162,12 +186,183 @@ class VaultRepository(
         }
     }
 
+    /** 确保分类存在（新建时回填 nameEnc 密文）；返回带 id 的分类行 */
+    private suspend fun ensureCategoryLocked(
+        name: String,
+        colorHex: String,
+        dek: ByteArray,
+        now: Long
+    ): CategoryEntity {
+        val existing = vaultDao.getCategoryByName(name)
+        if (existing != null) {
+            if (existing.nameEnc == null || existing.colorHex != colorHex) {
+                val updated = existing.copy(
+                    colorHex = colorHex,
+                    updatedAt = now,
+                    nameEnc = VaultCryptoMapper.encryptField(
+                        dek, name,
+                        VaultCryptoMapper.fieldAad(existing.id, "category", 1, "nameEnc")
+                    )
+                )
+                vaultDao.upsertCategory(updated)
+                return updated
+            }
+            return existing
+        }
+        vaultDao.insertCategoriesIgnore(
+            listOf(CategoryEntity(name = name, colorHex = colorHex, updatedAt = now))
+        )
+        val inserted = checkNotNull(vaultDao.getCategoryByName(name)) { "分类创建失败" }
+        val withEnc = inserted.copy(
+            nameEnc = VaultCryptoMapper.encryptField(
+                dek, name,
+                VaultCryptoMapper.fieldAad(inserted.id, "category", 1, "nameEnc")
+            )
+        )
+        vaultDao.upsertCategory(withEnc)
+        return withEnc
+    }
+
+    /** 同步条目标签：新标签以随机 id + nameEnc 密文单次插入，关联全量替换，孤儿标签清理 */
+    private suspend fun syncTagsForNote(note: PassNoteDto, dek: ByteArray, now: Long) {
+        val wanted = note.tags
+            .map { VaultListLogic.normalizeTag(it) }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        val existingByLowerName = vaultDao.getAllTags().mapNotNull { tag ->
+            runCatching {
+                VaultCryptoMapper.decryptTagName(dek, tag.id, tag.nameEnc).lowercase() to tag
+            }.getOrNull()
+        }.toMap()
+        val tagIds = mutableListOf<Long>()
+        for (name in wanted) {
+            val existing = existingByLowerName[name.lowercase()]
+            if (existing != null) {
+                tagIds += existing.id
+            } else {
+                var insertedId: Long? = null
+                repeat(3) {
+                    if (insertedId == null) {
+                        val candidate = SecureRandom().nextLong() and Long.MAX_VALUE
+                        if (candidate != 0L) {
+                            runCatching {
+                                vaultDao.insertTag(
+                                    TagEntity(
+                                        id = candidate,
+                                        nameEnc = VaultCryptoMapper.encryptTagName(
+                                            dek, candidate, name
+                                        ),
+                                        createdAt = now,
+                                        updatedAt = now
+                                    )
+                                )
+                            }.onSuccess { insertedId = candidate }
+                        }
+                    }
+                }
+                insertedId?.let { tagIds += it }
+            }
+        }
+        vaultDao.deleteEntryTagsForEntry(note.id)
+        if (tagIds.isNotEmpty()) {
+            vaultDao.insertEntryTags(tagIds.distinct().map { EntryTagEntity(note.id, it) })
+        }
+        vaultDao.pruneOrphanTags()
+    }
+
+    // ---- 阶段4：收藏 / 最近使用 / 分类管理 ----
+
+    suspend fun setFavorite(id: Long, favorite: Boolean) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            checkNotNull(activeDek) { "密码库处于锁定状态" }
+            vaultDao.setEntryFavorite(id, favorite)
+            _notes.value = _notes.value.map {
+                if (it.id == id) it.copy(isFavorite = favorite) else it
+            }
+        }
+    }
+
+    /** 记录最近使用（复制/查看密码时调用；60 秒内重复使用不重复写库） */
+    suspend fun markUsed(id: Long) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            checkNotNull(activeDek) { "密码库处于锁定状态" }
+            val now = System.currentTimeMillis()
+            val current = _notes.value.find { it.id == id } ?: return@withContext
+            if (now - current.lastUsedAt < 60_000L) return@withContext
+            vaultDao.setEntryLastUsedAt(id, now)
+            _notes.value = _notes.value.map {
+                if (it.id == id) it.copy(lastUsedAt = now) else it
+            }
+        }
+    }
+
+    /** 新建分类；名称为空或已存在返回 false */
+    suspend fun createCategory(name: String): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
+            val clean = name.trim()
+            if (clean.isEmpty() || vaultDao.getCategoryByName(clean) != null) {
+                return@withContext false
+            }
+            val usedColors = vaultDao.getAllCategories().map { it.colorHex }.toSet()
+            val color = VibrantColors.PALETTE.firstOrNull { it !in usedColors }
+                ?: VibrantColors.PALETTE[0]
+            ensureCategoryLocked(clean, color, dek, System.currentTimeMillis())
+            refreshCategoriesLocked()
+            true
+        }
+    }
+
+    /** 重命名分类：先建新分类行，再批量改条目归属，最后删旧行（FK 安全顺序） */
+    suspend fun renameCategory(oldName: String, newName: String): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
+            val clean = newName.trim()
+            val old = vaultDao.getCategoryByName(oldName) ?: return@withContext false
+            if (clean.isEmpty() || clean == oldName) return@withContext false
+            if (vaultDao.getCategoryByName(clean) != null) return@withContext false
+            val now = System.currentTimeMillis()
+            val created = ensureCategoryLocked(clean, old.colorHex, dek, now)
+            vaultDao.reassignEntriesCategory(oldName, clean, created.id)
+            vaultDao.deleteCategoryById(old.id)
+            _notes.value = _notes.value.map {
+                if (it.category == oldName) it.copy(category = clean) else it
+            }
+            refreshCategoriesLocked()
+            true
+        }
+    }
+
+    /** 删除分类：条目归入「未分类」，不删除任何条目；「未分类」本身不可删 */
+    suspend fun deleteCategory(name: String): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
+            if (name == "未分类") return@withContext false
+            val target = vaultDao.getCategoryByName(name) ?: return@withContext false
+            val now = System.currentTimeMillis()
+            val fallback = ensureCategoryLocked(
+                "未分类",
+                vaultDao.getCategoryByName("未分类")?.colorHex ?: VibrantColors.PALETTE[0],
+                dek, now
+            )
+            vaultDao.reassignEntriesCategory(name, "未分类", fallback.id)
+            vaultDao.deleteCategoryById(target.id)
+            _notes.value = _notes.value.map {
+                if (it.category == name) it.copy(category = "未分类") else it
+            }
+            refreshCategoriesLocked()
+            true
+        }
+    }
+
     suspend fun deleteNote(id: Long) = mutex.withLock {
         withContext(Dispatchers.IO) {
             checkNotNull(activeDek) { "密码库处于锁定状态" }
             vaultDao.deleteEntryById(id)
-            vaultDao.pruneEmptyCategories()
+            // 阶段4：空分类保留（分类管理显式增删），仅清理孤儿标签
+            vaultDao.pruneOrphanTags()
             _notes.value = _notes.value.filterNot { it.id == id }
+            refreshCategoriesLocked()
         }
     }
 
@@ -184,7 +379,14 @@ class VaultRepository(
             vaultDao.saveCategoriesAndEntries(categories, entities)
             for (note in merged) {
                 syncUrisForNote(note, dek, now)
+                syncTagsForNote(note, dek, now)
             }
+            // 回填导入分类的 nameEnc 与条目 categoryId
+            for (cat in vaultDao.getAllCategories()) {
+                val ensured = ensureCategoryLocked(cat.name, cat.colorHex, dek, now)
+                vaultDao.reassignEntriesCategory(cat.name, cat.name, ensured.id)
+            }
+            refreshCategoriesLocked()
             _notes.value = merged
         }
     }
@@ -220,7 +422,16 @@ class VaultRepository(
                     val combinedUris = (existing.uris + item.uris)
                         .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
                         .distinct()
-                    merged[idx] = item.copy(uris = combinedUris)
+                    merged[idx] = item.copy(
+                        uris = combinedUris,
+                        // 导入合并保留本地收藏/最近使用，标签取并集，创建时间取较早者
+                        isFavorite = existing.isFavorite || item.isFavorite,
+                        lastUsedAt = maxOf(existing.lastUsedAt, item.lastUsedAt),
+                        createdAt = listOf(existing.createdAt, item.createdAt)
+                            .filter { it > 0L }.minOrNull() ?: 0L,
+                        tags = (existing.tags + item.tags)
+                            .distinctBy { it.lowercase() }
+                    )
                 } else {
                     val cleanUris = item.uris
                         .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }

@@ -65,6 +65,7 @@ import com.ricardo.mengfuqiao.ui.components.LaClaveConfirmDialog
 import com.ricardo.mengfuqiao.ui.editor.AutofillConfigTopDrawer
 import com.ricardo.mengfuqiao.ui.editor.PassEditorDrawer
 import com.ricardo.mengfuqiao.ui.passwords.PasswordListScreen
+import com.ricardo.mengfuqiao.data.vault.VaultSortMode
 import com.ricardo.mengfuqiao.ui.settings.AboutDialog
 import com.ricardo.mengfuqiao.ui.settings.AutofillGuideDialog
 import com.ricardo.mengfuqiao.ui.settings.CryptoBackupDialogs
@@ -205,16 +206,44 @@ fun LaClaveRootScreen(
                                 when (tab) {
                                     MainTab.HOME -> PasswordListScreen(
                                         notes = state.notes,
+                                        categories = state.categories,
                                         visiblePasswordIds = state.visiblePasswordIds,
                                         allowPasswordCopy = state.settings.allowPasswordCopy,
+                                        sortMode = VaultSortMode.fromName(
+                                            state.settings.passwordSortMode
+                                        ),
                                         onTogglePasswordVisibility = viewModel::togglePasswordVisibility,
                                         onEditNote = { id -> viewModel.openEditor(id) },
                                         onAddWithBrand = { brand ->
                                             if (brand == null) viewModel.openEditor(null)
                                             else viewModel.openEditorWithBrand(brand.name, brand.category)
                                         },
-                                        onCopyAccount = { acc -> viewModel.copySensitive(context, acc, "账号已复制", markSensitive = false) },
-                                        onCopyPassword = { pwd -> viewModel.copySensitive(context, pwd, "密码复制成功") }
+                                        onCopyAccount = { note ->
+                                            viewModel.copySensitive(
+                                                context, note.account,
+                                                "账号已复制，60 秒后自动清除",
+                                                markSensitive = false, noteId = note.id
+                                            )
+                                        },
+                                        onCopyPassword = { note ->
+                                            viewModel.copySensitive(
+                                                context, note.password.orEmpty(),
+                                                "密码已复制，60 秒后自动清除",
+                                                noteId = note.id
+                                            )
+                                        },
+                                        onToggleFavorite = { note ->
+                                            viewModel.setNoteFavorite(
+                                                note.id, !note.isFavorite
+                                            )
+                                        },
+                                        onDeleteNote = { id -> viewModel.requestDeleteNote(id) },
+                                        onSortModeChange = { mode ->
+                                            viewModel.setPasswordSortMode(mode.name)
+                                        },
+                                        onCreateCategory = viewModel::createCategory,
+                                        onRenameCategory = viewModel::renameCategory,
+                                        onDeleteCategory = viewModel::deleteCategory
                                     )
 
                                     MainTab.SETTINGS -> SettingsScreen(
@@ -383,6 +412,7 @@ fun LaClaveRootScreen(
                         isAutofillConfigOpen = state.showAutofillBindingDialog,
                         magneticTopDrawerBottomPx = liveTopDrawerBottomPx,
                         allNotes = state.notes,
+                        categoryNames = state.categories.map { it.name },
                         onOpenNew = { viewModel.openEditor(null) },
                         onDismiss = viewModel::closeEditor,
                         onSave = viewModel::saveNote,

@@ -131,6 +131,16 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
+            vaultRepo.categories.collect { categories ->
+                _uiState.update { state ->
+                    state.copy(
+                        categories = if (state.isAuthPassed) categories else emptyList()
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
             vaultRepo.notes.collect { notes ->
                 _uiState.update { state ->
                     if (state.isAuthPassed) hasActiveEntriesCached = notes.isNotEmpty()
@@ -747,6 +757,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAuthPassed = true,
                 isAutoLocked = false,
                 notes = notes,
+                categories = vaultRepo.categories.value,
                 biometric = it.biometric.copy(
                     enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED
                 )
@@ -776,6 +787,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAuthPassed = false,
                 isAutoLocked = isAutoLocked,
                 notes = emptyList(),
+                categories = emptyList(),
                 visiblePasswordIds = emptySet(),
                 isEditorOpen = false,
                 editingNoteId = null,
@@ -829,10 +841,61 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun togglePasswordVisibility(id: Long) {
+        val willShow = id !in _uiState.value.visiblePasswordIds
         _uiState.update { state ->
             val next = if (id in state.visiblePasswordIds) state.visiblePasswordIds - id else state.visiblePasswordIds + id
             state.copy(visiblePasswordIds = next)
         }
+        // 阶段4：查看密码记为最近使用
+        if (willShow) markNoteUsed(id)
+    }
+
+    // ---- 阶段4 第一页：收藏 / 最近使用 / 分类管理 / 排序 ----
+
+    fun setNoteFavorite(id: Long, favorite: Boolean) {
+        viewModelScope.launch {
+            runCatching { vaultRepo.setFavorite(id, favorite) }
+                .onFailure { showAlert("收藏状态保存失败", isBottom = true) }
+        }
+    }
+
+    fun markNoteUsed(id: Long) {
+        viewModelScope.launch { runCatching { vaultRepo.markUsed(id) } }
+    }
+
+    fun createCategory(name: String) {
+        viewModelScope.launch {
+            val ok = runCatching { vaultRepo.createCategory(name) }.getOrDefault(false)
+            showAlert(
+                if (ok) "分类已创建" else "分类已存在或名称为空",
+                isBottom = true
+            )
+        }
+    }
+
+    fun renameCategory(oldName: String, newName: String) {
+        viewModelScope.launch {
+            val ok = runCatching { vaultRepo.renameCategory(oldName, newName) }
+                .getOrDefault(false)
+            showAlert(
+                if (ok) "分类已重命名" else "重命名失败：名称为空或已存在",
+                isBottom = true
+            )
+        }
+    }
+
+    fun deleteCategory(name: String) {
+        viewModelScope.launch {
+            val ok = runCatching { vaultRepo.deleteCategory(name) }.getOrDefault(false)
+            showAlert(
+                if (ok) "分类已删除，条目已归入未分类" else "该分类不能删除",
+                isBottom = true
+            )
+        }
+    }
+
+    fun setPasswordSortMode(modeName: String) {
+        updateSettings { it.copy(passwordSortMode = modeName) }
     }
 
     fun openEditor(noteId: Long? = null) {
@@ -860,7 +923,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             account = targetNote?.account ?: "",
             password = targetNote?.password ?: "",
             extra = targetNote?.extra ?: "",
-            iconBase64 = targetNote?.iconBase64
+            iconBase64 = targetNote?.iconBase64,
+            tagsInput = targetNote?.tags?.joinToString("，") ?: "",
+            isFavorite = targetNote?.isFavorite ?: false
         )
         _uiState.update {
             it.copy(
@@ -1180,9 +1245,12 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         context: Context,
         text: String,
         alertMessage: String,
-        markSensitive: Boolean = true
+        markSensitive: Boolean = true,
+        noteId: Long? = null
     ) {
         SecureClipboardManager.copySensitive(context, text, markSensitive = markSensitive)
+        // 阶段4：复制记为最近使用；提示中明示 60 秒自动清除（见调用方文案）
+        if (noteId != null) markNoteUsed(noteId)
         showAlert(alertMessage, isBottom = false)
     }
 

@@ -614,9 +614,13 @@ class AutofillAuthActivity : FragmentActivity() {
                     }
 
                     val catColor = noteToSave.color ?: VibrantColors.PALETTE[0]
+                    // 阶段4：更新既有条目时透传 existing，保留收藏/最近使用/创建时间/分类 id
+                    val existingEntry = app.database.vaultDao().getEntryById(noteToSave.id)
                     app.database.vaultDao().saveCategoriesAndEntries(
                         categories = listOf(CategoryEntity(name = noteToSave.category, colorHex = catColor, updatedAt = now)),
-                        entries = listOf(VaultCryptoMapper.toEntity(noteToSave, dek, now))
+                        entries = listOf(
+                            VaultCryptoMapper.toEntity(noteToSave, dek, now, existing = existingEntry)
+                        )
                     )
                     for (uri in noteToSave.uris) {
                         val (normalized, uriType) = UriNormalizer.normalizeAnyUri(uri) ?: continue
@@ -662,6 +666,13 @@ class AutofillAuthActivity : FragmentActivity() {
             )
             if (shouldLearn) {
                 persistAutoLearnedUri(note.id, target)
+            }
+            // 阶段4：自动填充成功选用记为最近使用（失败不阻断填充）
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    app.database.vaultDao()
+                        .setEntryLastUsedAt(note.id, System.currentTimeMillis())
+                }
             }
             val dataset = AutofillPresentationFactory.buildFillDataset(this@AutofillAuthActivity, activeForm, note)
             if (dataset != null) {

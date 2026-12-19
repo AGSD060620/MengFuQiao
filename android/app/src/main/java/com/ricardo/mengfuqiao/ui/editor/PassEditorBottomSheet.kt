@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +93,7 @@ import com.ricardo.mengfuqiao.ui.components.ColorPaletteGrid
 import com.ricardo.mengfuqiao.ui.components.LaClaveInputBox
 import com.ricardo.mengfuqiao.ui.components.jellyClickable
 import com.ricardo.mengfuqiao.ui.state.EditorDraft
+import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.state.PasswordGenerator
 import com.ricardo.mengfuqiao.ui.theme.ExemptLargeOnlyFontScale
 import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
@@ -121,6 +124,7 @@ fun PassEditorDrawer(
     isAutofillConfigOpen: Boolean,
     magneticTopDrawerBottomPx: Float?,
     allNotes: List<PassNoteDto>,
+    categoryNames: List<String> = emptyList(),
     onOpenNew: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (PassNoteDto) -> Unit,
@@ -144,8 +148,8 @@ fun PassEditorDrawer(
         }
         map
     }
-    val existingCats = remember(categoryColorMap) {
-        (listOf("银行", "邮箱", "其他") + categoryColorMap.keys).distinct()
+    val existingCats = remember(categoryColorMap, categoryNames) {
+        (listOf("银行", "邮箱", "其他") + categoryNames + categoryColorMap.keys).distinct()
     }
     val usedColors = remember(categoryColorMap) { categoryColorMap.values.toSet() }
     val isOverloaded = usedColors.size >= VibrantColors.PALETTE.size
@@ -166,6 +170,16 @@ fun PassEditorDrawer(
     var password by remember { mutableStateOf("") }
     var extra by remember { mutableStateOf("") }
     var iconBase64 by remember { mutableStateOf<String?>(null) }
+    var tagsInput by remember { mutableStateOf("") }
+    var isFavorite by remember { mutableStateOf(false) }
+    // 阶段4 密码生成器选项（仅编辑器内临时状态）
+    var showGenOptions by remember { mutableStateOf(false) }
+    var genLength by remember { mutableIntStateOf(16) }
+    var genUpper by remember { mutableStateOf(true) }
+    var genLower by remember { mutableStateOf(true) }
+    var genDigits by remember { mutableStateOf(true) }
+    var genSymbols by remember { mutableStateOf(true) }
+    var genExcludeAmbiguous by remember { mutableStateOf(true) }
     var catMenuExpanded by remember { mutableStateOf(false) }
 
     fun syncDraft(
@@ -178,7 +192,9 @@ fun PassEditorDrawer(
         nextAccount: String = account,
         nextPassword: String = password,
         nextExtra: String = extra,
-        nextIconBase64: String? = iconBase64
+        nextIconBase64: String? = iconBase64,
+        nextTagsInput: String = tagsInput,
+        nextIsFavorite: Boolean = isFavorite
     ) {
         onDraftChange(
             EditorDraft(
@@ -191,7 +207,9 @@ fun PassEditorDrawer(
                 account = nextAccount,
                 password = nextPassword,
                 extra = nextExtra,
-                iconBase64 = nextIconBase64
+                iconBase64 = nextIconBase64,
+                tagsInput = nextTagsInput,
+                isFavorite = nextIsFavorite
             )
         )
     }
@@ -211,6 +229,8 @@ fun PassEditorDrawer(
                 password = draft.password
                 extra = draft.extra
                 iconBase64 = draft.iconBase64
+                tagsInput = draft.tagsInput
+                isFavorite = draft.isFavorite
             } else {
                 cachedEditingId = editingNote?.id
                 title = editingNote?.title ?: ""
@@ -222,6 +242,8 @@ fun PassEditorDrawer(
                 password = editingNote?.password ?: ""
                 extra = editingNote?.extra ?: ""
                 iconBase64 = editingNote?.iconBase64
+                tagsInput = editingNote?.tags?.joinToString("，") ?: ""
+                isFavorite = editingNote?.isFavorite ?: false
             }
             catMenuExpanded = false
         }
@@ -898,7 +920,16 @@ fun PassEditorDrawer(
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(activeAccent)
                                             .jellyClickable {
-                                                val generated = PasswordGenerator.generate()
+                                                val generated = PasswordGenerator.generate(
+                                                    PasswordGenerator.Options(
+                                                        length = genLength,
+                                                        upper = genUpper,
+                                                        lower = genLower,
+                                                        digits = genDigits,
+                                                        symbols = genSymbols,
+                                                        excludeAmbiguous = genExcludeAmbiguous
+                                                    )
+                                                )
                                                 password = generated
                                                 syncDraft(nextPassword = generated)
                                             }
@@ -914,6 +945,148 @@ fun PassEditorDrawer(
                                     }
                                 }
                             )
+                        }
+
+                        // 阶段4：密码强度提示 + 生成器选项 + 标签 / 收藏
+                        Column {
+                            val strength = PasswordGenerator.evaluate(password)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (password.isEmpty()) "密码强度：未填写"
+                                    else "密码强度：${strength.strength.label} · ${strength.hint}",
+                                    fontSize = dimens.textSm,
+                                    color = mutedColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (showGenOptions) "收起生成选项" else "生成选项",
+                                    fontSize = dimens.textSm,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable {
+                                        showGenOptions = !showGenOptions
+                                    }
+                                )
+                            }
+                            if (showGenOptions) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "长度 $genLength",
+                                        fontSize = dimens.textSm,
+                                        color = mutedColor,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "－",
+                                        fontSize = dimens.textLg,
+                                        modifier = Modifier
+                                            .clickable {
+                                                genLength = (genLength - 1).coerceAtLeast(8)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                    Text(
+                                        "＋",
+                                        fontSize = dimens.textLg,
+                                        modifier = Modifier
+                                            .clickable {
+                                                genLength = (genLength + 1).coerceAtMost(64)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(top = 6.dp)
+                                ) {
+                                    listOf(
+                                        Triple("大写", genUpper) { v: Boolean -> genUpper = v },
+                                        Triple("小写", genLower) { v: Boolean -> genLower = v },
+                                        Triple("数字", genDigits) { v: Boolean -> genDigits = v },
+                                        Triple("符号", genSymbols) { v: Boolean -> genSymbols = v },
+                                        Triple("排除易混淆", genExcludeAmbiguous) { v: Boolean ->
+                                            genExcludeAmbiguous = v
+                                        }
+                                    ).forEach { (label, checked, onToggle) ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (checked) activeAccent else cancelBg
+                                                )
+                                                .clickable { onToggle(!checked) }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                label,
+                                                fontSize = dimens.textSm,
+                                                color = if (checked) onAccentColor(isDark)
+                                                else primaryText
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "点密码框右侧「随机」按以上选项生成并填入",
+                                    fontSize = dimens.textSm,
+                                    color = mutedColor,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "标签（逗号分隔，如：工作，常用）",
+                                    fontSize = dimens.textSm,
+                                    fontWeight = LaClaveBoldWeight,
+                                    color = mutedColor,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                LaClaveInputBox(
+                                    value = tagsInput,
+                                    onValueChange = {
+                                        tagsInput = it
+                                        syncDraft(nextTagsInput = it)
+                                    },
+                                    placeholder = "可选，最多 10 个",
+                                    isDark = isDark,
+                                    minHeight = 44.dp
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "收藏",
+                                    fontSize = dimens.textSm,
+                                    fontWeight = LaClaveBoldWeight,
+                                    color = mutedColor,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cancelBg)
+                                        .clickable {
+                                            isFavorite = !isFavorite
+                                            syncDraft(nextIsFavorite = isFavorite)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Rounded.Star
+                                        else Icons.Rounded.StarBorder,
+                                        contentDescription =
+                                            if (isFavorite) "取消收藏" else "收藏",
+                                        tint = if (isFavorite) Color(0xFFFF9500)
+                                        else mutedColor
+                                    )
+                                }
+                            }
                         }
 
                         Column(
@@ -993,7 +1166,12 @@ fun PassEditorDrawer(
                                         extra = extra.trim(),
                                         iconBase64 = iconBase64,
                                         updatedAt = System.currentTimeMillis(),
-                                        uris = cachedUris
+                                        uris = cachedUris,
+                                        isFavorite = isFavorite,
+                                        lastUsedAt = editingNote?.lastUsedAt ?: 0L,
+                                        createdAt = editingNote?.createdAt ?: 0L,
+                                        tags = VaultListLogic.parseTagsInput(tagsInput),
+                                        groupId = editingNote?.groupId
                                     )
                                     onSave(note)
                                 }

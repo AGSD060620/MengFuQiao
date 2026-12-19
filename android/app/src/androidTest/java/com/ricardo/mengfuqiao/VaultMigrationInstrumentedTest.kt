@@ -63,4 +63,40 @@ class VaultMigrationInstrumentedTest {
         raw.close()
         file.delete()
     }
+
+    @Test
+    fun migrate3to4_createsTagTablesAndPreservesEntries() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "migration-test-v4.db")
+        file.delete()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        raw.execSQL(
+            "CREATE TABLE vault_entries (id INTEGER NOT NULL, categoryName TEXT NOT NULL, " +
+                "titleEnc TEXT NOT NULL, PRIMARY KEY(id))"
+        )
+        raw.execSQL("INSERT INTO vault_entries VALUES (1, '社交', 'v2:iv:ct')")
+        raw.version = 3
+
+        LaClaveDatabase.MIGRATION_3_4.migrate(FrameworkSQLiteDatabase(raw))
+
+        raw.rawQuery("SELECT titleEnc FROM vault_entries WHERE id=1", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("v2:iv:ct", c.getString(0))
+        }
+        for (table in listOf("tags", "entry_tags")) {
+            raw.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf(table)
+            ).use { c -> assertTrue("missing table $table", c.moveToFirst()) }
+        }
+        // 标签关联可写且外键级联结构存在
+        raw.execSQL("INSERT INTO tags (nameEnc, createdAt, updatedAt) VALUES ('v2:a:b', 1, 1)")
+        raw.execSQL("INSERT INTO entry_tags (entryId, tagId) VALUES (1, 1)")
+        raw.rawQuery("SELECT COUNT(*) FROM entry_tags", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        raw.close()
+        file.delete()
+    }
 }

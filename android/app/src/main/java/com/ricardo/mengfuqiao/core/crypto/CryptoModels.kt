@@ -35,7 +35,18 @@ data class PassNoteDto(
     val updatedAt: Long? = null,
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val uris: List<String> = emptyList()
+    val uris: List<String> = emptyList(),
+    // ---- 阶段4 第一页核心功能（旧备份无此字段时取默认值，兼容导入）----
+    /** 收藏标记（vault_entries.isFavorite 明文列，仅为使用痕迹元数据） */
+    val isFavorite: Boolean = false,
+    /** 最近使用时间（复制/查看密码时更新，vault_entries.lastUsedAt） */
+    val lastUsedAt: Long = 0L,
+    /** 创建时间（vault_entries.createdAt，排序用；0 表示未知） */
+    val createdAt: Long = 0L,
+    /** 标签明文仅存在于解锁态内存与加密备份内；落盘为 tags.nameEnc 密文 */
+    val tags: List<String> = emptyList(),
+    /** 多账号分组标识（vault_entries.groupId，可空；同标题亦可分组展示） */
+    val groupId: String? = null
 )
 
 @Serializable

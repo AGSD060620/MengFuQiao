@@ -88,15 +88,62 @@ object BrandIcons {
         BrandIcon("QQ音乐", "音", 0xFF31C27C, "音乐"),
         BrandIcon("12306", "铁", 0xFF2B7CD3, "出行", listOf("铁路")),
         BrandIcon("学信网", "学", 0xFF1B6AC9, "教育"),
+        // ---- 阶段4 补齐常见缺口 ----
+        BrandIcon("企业微信", "企", 0xFF2F6BFF, "工作", listOf("wecom")),
+        BrandIcon("钉钉", "钉", 0xFF1677FF, "工作", listOf("dingtalk")),
+        BrandIcon("飞书", "飞", 0xFF3370FF, "工作", listOf("lark", "feishu")),
+        BrandIcon("闲鱼", "闲", 0xFFFFE60F, "购物", listOf("xianyu")),
+        BrandIcon("携程", "携", 0xFF2577E3, "出行", listOf("ctrip", "trip.com")),
+        BrandIcon("去哪儿", "哪", 0xFF00AFC7, "出行", listOf("qunar")),
+        BrandIcon("中国移动", "移", 0xFF0085D0, "通讯", listOf("移动", "cmcc", "10086")),
+        BrandIcon("中国联通", "联", 0xFFD6000F, "通讯", listOf("联通", "10010")),
+        BrandIcon("中国电信", "电", 0xFF004EA2, "通讯", listOf("电信", "10000")),
+        BrandIcon("平安银行", "平", 0xFFFF6900, "银行", listOf("平安", "pingan")),
+        BrandIcon("浦发银行", "浦", 0xFF003087, "银行", listOf("浦发", "spdb")),
+        BrandIcon("中信银行", "信", 0xFFC7000B, "银行", listOf("中信")),
+        BrandIcon("民生银行", "民", 0xFF007A3D, "银行", listOf("民生")),
+        BrandIcon("光大银行", "光", 0xFF6C2BD9, "银行", listOf("光大")),
+        BrandIcon("兴业银行", "兴", 0xFF003B8E, "银行", listOf("兴业")),
+        BrandIcon("Claude", "C", 0xFFD97757, "其他", listOf("anthropic")),
+        BrandIcon("DeepSeek", "D", 0xFF4D6BFE, "其他", listOf("深度求索")),
+        BrandIcon("豆包", "豆", 0xFF3B5BFF, "其他"),
+        BrandIcon("通义千问", "通", 0xFF6C3CE9, "其他", listOf("通义", "qwen")),
+        BrandIcon("夸克", "夸", 0xFF2B5CFF, "其他", listOf("quark")),
+        BrandIcon("Spotify", "S", 0xFF1DB954, "音乐"),
+        BrandIcon("Reddit", "R", 0xFFFF4500, "社交"),
+        BrandIcon("Snapchat", "S", 0xFFF7D117, "社交"),
+        BrandIcon("优酷", "优", 0xFF00A0E9, "视频", listOf("youku")),
+        BrandIcon("芒果TV", "芒", 0xFFFF7A00, "视频", listOf("芒果")),
+        BrandIcon("喜马拉雅", "喜", 0xFFF86442, "音乐", listOf("ximalaya")),
+        BrandIcon("顺丰", "顺", 0xFF1A1A1A, "生活", listOf("顺丰速运", "sf-express")),
+        BrandIcon("菜鸟", "菜", 0xFF1677FF, "生活", listOf("菜鸟裹裹")),
+        BrandIcon("BOSS直聘", "B", 0xFF00BEBD, "工作", listOf("boss", "直聘")),
+        BrandIcon("智联招聘", "智", 0xFF2B7CD3, "工作", listOf("智联")),
+        BrandIcon("贝壳找房", "贝", 0xFF00AE66, "生活", listOf("贝壳", "链家")),
+        BrandIcon("学习强国", "强", 0xFFC7000B, "教育"),
         BrandIcon("其他", "钥", 0xFF8E8E93, "其他")
     )
 
+    /**
+     * 按标题匹配品牌：取命中的最长名称/别名，避免「企业微信」误配「微信」、
+     * 「QQ邮箱」误配「QQ」等前缀包含误判。
+     */
     fun match(title: String): BrandIcon? {
         val t = title.trim().lowercase()
         if (t.isEmpty()) return null
-        return ALL.firstOrNull { b ->
-            t.contains(b.name.lowercase()) || b.aliases.any { t.contains(it.lowercase()) }
+        var best: BrandIcon? = null
+        var bestLen = 0
+        for (b in ALL) {
+            val terms = listOf(b.name) + b.aliases
+            for (term in terms) {
+                val needle = term.lowercase()
+                if (needle.isNotEmpty() && t.contains(needle) && needle.length > bestLen) {
+                    best = b
+                    bestLen = needle.length
+                }
+            }
         }
+        return best
     }
 }
 

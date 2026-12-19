@@ -10,6 +10,8 @@ import com.ricardo.mengfuqiao.data.db.dao.PasskeyCredentialDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultEntryUriDao
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
+import com.ricardo.mengfuqiao.data.db.entities.TagEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasskeyCredentialEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
@@ -21,9 +23,11 @@ import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
         VaultEntryEntity::class,
         VaultEntryUriEntity::class,
         PasskeyCredentialEntity::class,
-        VaultMetaEntity::class
+        VaultMetaEntity::class,
+        TagEntity::class,
+        EntryTagEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class LaClaveDatabase : RoomDatabase() {
@@ -91,6 +95,39 @@ abstract class LaClaveDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4（阶段4）：纯 SQL 新增标签两表，不解密、不触碰任何既有表与 *Enc 列。
+         * tags.nameEnc 为标签名密文（AAD 绑标签 id）；entry_tags 多对多关联，
+         * 条目/标签删除级联清理。收藏/最近使用/分组复用 v3 扩展列，无需改表。
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `tags` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nameEnc` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `entry_tags` (" +
+                        "`entryId` INTEGER NOT NULL, `tagId` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`entryId`, `tagId`), " +
+                        "FOREIGN KEY(`entryId`) REFERENCES `vault_entries`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`tagId`) REFERENCES `tags`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_entry_tags_entryId` " +
+                        "ON `entry_tags` (`entryId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_entry_tags_tagId` " +
+                        "ON `entry_tags` (`tagId`)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: LaClaveDatabase? = null
 
@@ -103,7 +140,7 @@ abstract class LaClaveDatabase : RoomDatabase() {
                         context.applicationContext,
                         LaClaveDatabase::class.java,
                         DB_NAME
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
                 }.also { instance = it }
             }
         }

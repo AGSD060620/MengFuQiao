@@ -72,15 +72,17 @@ object VaultCryptoMapper {
             passwordEnc = note.password?.let { encryptField(dekBytes, it, aad("passwordEnc")) },
             extraEnc = note.extra?.let { encryptField(dekBytes, it, aad("extraEnc")) },
             iconEnc = note.iconBase64?.let { encryptField(dekBytes, it, aad("iconEnc")) },
-            createdAt = existing?.createdAt ?: createdAtFallback,
+            createdAt = existing?.createdAt
+                ?: note.createdAt.takeIf { it > 0L }
+                ?: createdAtFallback,
             updatedAt = note.updatedAt,
             isDeleted = false,
             itemType = itemType,
             payloadEnc = existing?.payloadEnc,
             schemaVersion = schemaVersion,
-            isFavorite = existing?.isFavorite ?: false,
-            lastUsedAt = existing?.lastUsedAt ?: 0L,
-            groupId = existing?.groupId,
+            isFavorite = note.isFavorite,
+            lastUsedAt = maxOf(note.lastUsedAt, existing?.lastUsedAt ?: 0L),
+            groupId = note.groupId ?: existing?.groupId,
             categoryId = existing?.categoryId
         )
     }
@@ -103,9 +105,20 @@ object VaultCryptoMapper {
             password = entity.passwordEnc?.let { decryptField(dekBytes, it, aadOf(entity, "passwordEnc")) },
             extra = entity.extraEnc?.let { decryptField(dekBytes, it, aadOf(entity, "extraEnc")) },
             iconBase64 = entity.iconEnc?.let { decryptField(dekBytes, it, aadOf(entity, "iconEnc")) },
-            updatedAt = entity.updatedAt
+            updatedAt = entity.updatedAt,
+            isFavorite = entity.isFavorite,
+            lastUsedAt = entity.lastUsedAt,
+            createdAt = entity.createdAt,
+            groupId = entity.groupId
         )
     }
+
+    /** 阶段4 标签名密文（v2 格式，AAD 绑标签 id，参照 category nameEnc） */
+    fun encryptTagName(dekBytes: ByteArray, tagId: Long, name: String): String =
+        encryptField(dekBytes, name, fieldAad(tagId, "tag", 1, "nameEnc"))
+
+    fun decryptTagName(dekBytes: ByteArray, tagId: Long, nameEnc: String): String =
+        decryptField(dekBytes, nameEnc, fieldAad(tagId, "tag", 1, "nameEnc"))
 
     fun extractCategories(notes: List<PassNoteDto>, nowMs: Long = System.currentTimeMillis()): List<CategoryEntity> {
         val map = linkedMapOf<String, String>()
@@ -161,7 +174,13 @@ object VaultCryptoMapper {
             .map {
                 it.copy(
                     category = it.category.ifBlank { "未分类" },
-                    uris = it.uris.distinct().sorted()
+                    uris = it.uris.distinct().sorted(),
+                    // 规范哈希只校验内容一致性：归一化收藏/最近使用/创建时间等易变元数据
+                    isFavorite = false,
+                    lastUsedAt = 0L,
+                    createdAt = 0L,
+                    tags = it.tags.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
+                        .distinct().sorted()
                 )
             }
             .sortedBy { it.id }

@@ -120,6 +120,46 @@ data class PasskeyCredentialEntity(
 
 
 /**
+ * 阶段4 标签（v4 新增）：标签名只存密文 nameEnc（v2 格式，AAD 绑标签 id，
+ * 参照 categories.nameEnc 做法），明文仅在解锁态内存中出现。
+ * 因密文带随机 IV 无法建明文唯一索引，去重在解锁态内存按解密名完成。
+ */
+@Entity(tableName = "tags")
+data class TagEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    /** 标签名密文；新建行先以空串占位取得自增 id 后立即回填（同一事务内） */
+    val nameEnc: String,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+)
+
+/** 阶段4 条目-标签多对多关联（v4 新增）；条目/标签删除时级联清理 */
+@Entity(
+    tableName = "entry_tags",
+    primaryKeys = ["entryId", "tagId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = VaultEntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TagEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["entryId"]), Index(value = ["tagId"])]
+)
+data class EntryTagEntity(
+    val entryId: Long,
+    val tagId: Long
+)
+
+/**
  * 保险库元数据（单行，id 固定 1）：KDF 参数、主密码 Salt、被包裹的 DEK。
  * 不含任何明文秘密；wrappedDekByMaster 由主密码 Argon2id 派生 KEK 包裹，
  * wrappedDekByDevice 为 Keystore 设备密钥包裹副本（阶段3 生物识别门控）。

@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
+import com.ricardo.mengfuqiao.data.db.entities.TagEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
 
@@ -76,9 +78,56 @@ interface VaultDao {
     @Query("DELETE FROM categories")
     suspend fun clearAllCategories()
 
+    @Query("DELETE FROM tags")
+    suspend fun clearAllTags()
+
+    // ---- 阶段4：收藏 / 最近使用 / 分类管理 / 标签 ----
+
+    @Query("UPDATE vault_entries SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setEntryFavorite(id: Long, favorite: Boolean)
+
+    @Query("UPDATE vault_entries SET lastUsedAt = :usedAt WHERE id = :id")
+    suspend fun setEntryLastUsedAt(id: Long, usedAt: Long)
+
+    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    suspend fun getCategoryById(id: Long): CategoryEntity?
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteCategoryById(id: Long)
+
+    /** 分类删除/重命名时批量改条目归属（categoryName 与 categoryId 双写保持一致） */
+    @Query(
+        "UPDATE vault_entries SET categoryName = :newName, categoryId = :newCategoryId " +
+            "WHERE categoryName = :oldName"
+    )
+    suspend fun reassignEntriesCategory(oldName: String, newName: String, newCategoryId: Long?)
+
+    @Query("SELECT * FROM tags ORDER BY id ASC")
+    suspend fun getAllTags(): List<TagEntity>
+
+    @Query("SELECT * FROM entry_tags")
+    suspend fun getAllEntryTags(): List<EntryTagEntity>
+
+    @Insert
+    suspend fun insertTag(tag: TagEntity): Long
+
+    @Upsert
+    suspend fun upsertTag(tag: TagEntity)
+
+    @Query("DELETE FROM entry_tags WHERE entryId = :entryId")
+    suspend fun deleteEntryTagsForEntry(entryId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEntryTags(links: List<EntryTagEntity>)
+
+    /** 清理无任何条目引用的孤儿标签（其密文名随之消失） */
+    @Query("DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tagId FROM entry_tags)")
+    suspend fun pruneOrphanTags()
+
     @Transaction
     suspend fun replaceAllData(categories: List<CategoryEntity>, entries: List<VaultEntryEntity>) {
         clearAllEntries()
+        clearAllTags()
         clearAllCategories()
         if (categories.isNotEmpty()) upsertCategories(categories)
         if (entries.isNotEmpty()) upsertEntries(entries)

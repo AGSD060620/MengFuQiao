@@ -182,10 +182,10 @@ fun AssociationManagerSheet(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(vertical = 8.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.45f))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .border(
                                     1.dp,
-                                    Color.White.copy(alpha = 0.8f),
+                                    MaterialTheme.colorScheme.outlineVariant,
                                     RoundedCornerShape(16.dp)
                                 )
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -390,9 +390,9 @@ private fun AssocChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.surfaceContainer
             )
-            .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

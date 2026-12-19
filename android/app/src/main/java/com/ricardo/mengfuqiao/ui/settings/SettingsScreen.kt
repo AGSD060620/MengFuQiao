@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
@@ -70,6 +72,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
+import com.ricardo.mengfuqiao.core.security.AutoLockCoordinator
+import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
+import com.ricardo.mengfuqiao.core.security.SecurityAudit
+import com.ricardo.mengfuqiao.core.security.SecurityAuditContext
+import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.ui.components.LaClaveSegmentedControl
@@ -102,15 +109,78 @@ fun SettingsScreen(
     onAddAssociation: (Long, String, Int?) -> Unit = { _, _, _ -> },
     onUpdateAssociation: (Long, Long, String, Int?) -> Unit = { _, _, _, _ -> },
     onRemoveAssociation: (Long) -> Unit = {},
-    onClearAutoLearnedAssociations: () -> Unit = {}
+    onClearAutoLearnedAssociations: () -> Unit = {},
+    // 阶段9 安全中心
+    allNotes: List<PassNoteDto> = emptyList(),
+    securityEvents: List<SecurityEventRecord> = emptyList(),
+    vaultCreatedAt: Long = 0L,
+    onOpenSecurityEntry: (Long) -> Unit = {},
+    onSecurityCenterOpened: (String) -> Unit = {}
 ) {
     var showAssociationManager by remember { mutableStateOf(false) }
+    var showSecurityCenter by remember { mutableStateOf(false) }
     val isDark = settings.themeMode == "dark"
     val dimens = LocalLaClaveDimens.current
     val context = LocalContext.current
     val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
     val fontSizeIconTint = adaptAccentColor(Color(0xFFFF3B30), isDark)
     val autofillServiceTint = adaptAccentColor(Color(0xFF007AFF), isDark)
+
+    // 阶段9 安全中心真实检测（解锁态内存；自动填充状态实时查询系统）
+    val securityContext = LocalContext.current
+    var autofillEnabledForAudit by remember {
+        mutableStateOf<Boolean?>(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching {
+                    securityContext.getSystemService(AutofillManager::class.java)
+                        ?.hasEnabledAutofillServices() == true
+                }.getOrNull()
+            } else {
+                null
+            }
+        )
+    }
+    val auditLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(auditLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ) {
+                autofillEnabledForAudit = runCatching {
+                    securityContext.getSystemService(AutofillManager::class.java)
+                        ?.hasEnabledAutofillServices() == true
+                }.getOrNull()
+            }
+        }
+        auditLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { auditLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val securityReport = remember(
+        allNotes, settings, masterPasswordSet, biometricEnabled,
+        associations, autofillEnabledForAudit
+    ) {
+        SecurityAudit.audit(
+            allNotes,
+            SecurityAuditContext(
+                masterPasswordSet = masterPasswordSet,
+                masterStrengthName = settings.masterStrengthName,
+                masterPasswordUpdatedAt = settings.masterPasswordUpdatedAt,
+                biometricEnabled = biometricEnabled,
+                biometricAvailable = runCatching {
+                    BiometricAuthHelper.canAuthenticateStrong(securityContext)
+                }.getOrDefault(false),
+                autoLockSeconds = settings.autoLockSeconds,
+                backgroundLockSeconds =
+                    (AutoLockCoordinator.BACKGROUND_LOCK_TIMEOUT_MS / 1000).toInt(),
+                allowScreenshot = settings.allowScreenshot,
+                allowPasswordCopy = settings.allowPasswordCopy,
+                clipboardClearSeconds = settings.clipboardClearSeconds,
+                lastBackupAt = settings.lastBackupAt,
+                autofillEnabled = autofillEnabledForAudit,
+                associationCount = associations.size
+            )
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -140,6 +210,29 @@ fun SettingsScreen(
                 )
             }
         }
+
+        SettingsGroup(title = "安全中心", isDark = isDark) {
+            SettingActionRow(
+                Icons.Rounded.Shield,
+                when {
+                    securityReport.score >= 90 -> Color(0xFF34C759)
+                    securityReport.score >= 60 -> Color(0xFFFF9500)
+                    else -> Color(0xFFFF3B30)
+                },
+                "安全中心 · ${securityReport.score} 分（${securityReport.gradeLabel}）",
+                if (securityReport.issues.isEmpty()) {
+                    "弱/重复/旧密码与备份、指纹、锁定等真实检测"
+                } else {
+                    "${securityReport.issues.size} 项待处理 · " +
+                        "弱 ${securityReport.weakCount} · " +
+                        "重复 ${securityReport.reusedEntryCount} · " +
+                        "旧 ${securityReport.oldCount}"
+                },
+                isDark
+            ) { showSecurityCenter = true }
+        }
+
+        Spacer(Modifier.height(20.dp))
 
         SettingsGroup(title = "外观偏好", isDark = isDark) {
             Row(
@@ -450,14 +543,120 @@ fun SettingsScreen(
                 onDisabledClick = { onShowAlert("请先设置主密码，再启用指纹解锁", false) },
                 onCheckedChange = onToggleBiometric
             )
+            SettingsDivider(isDark)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = adaptAccentColor(Color(0xFF5856D6), isDark),
+                        modifier = Modifier.size(dimens.iconBase)
+                    )
+                    Spacer(Modifier.width(15.dp))
+                    Column {
+                        Text(
+                            "自动锁定", fontSize = dimens.textBase,
+                            fontWeight = LaClaveBoldWeight
+                        )
+                        Text(
+                            "前台无操作锁定 · 切后台 8 秒锁定",
+                            fontSize = dimens.textXs, color = mutedColor
+                        )
+                    }
+                }
+                val autoLockOptions = listOf(40, 60, 120, 300)
+                LaClaveSegmentedControl(
+                    options = listOf("40秒", "1分", "2分", "5分"),
+                    selectedIndex = autoLockOptions.indexOf(settings.autoLockSeconds)
+                        .let { if (it >= 0) it else 0 },
+                    activeTextColor = adaptAccentColor(Color(0xFF5856D6), isDark),
+                    isDark = isDark,
+                    onSelect = { idx ->
+                        onUpdateSettings {
+                            it.copy(autoLockSeconds = autoLockOptions[idx])
+                        }
+                    },
+                    modifier = Modifier.width(175.dp),
+                    height = 33.dp, cornerRadius = 10.dp,
+                    innerPadding = 3.dp, fontSize = dimens.textSm
+                )
+            }
+            SettingsDivider(isDark)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = adaptAccentColor(Color(0xFF30B0C7), isDark),
+                        modifier = Modifier.size(dimens.iconBase)
+                    )
+                    Spacer(Modifier.width(15.dp))
+                    Column {
+                        Text(
+                            "剪贴板清理", fontSize = dimens.textBase,
+                            fontWeight = LaClaveBoldWeight
+                        )
+                        Text(
+                            "复制敏感内容后自动清除",
+                            fontSize = dimens.textXs, color = mutedColor
+                        )
+                    }
+                }
+                val clipboardOptions = listOf(30, 60, 120, 300)
+                LaClaveSegmentedControl(
+                    options = listOf("30秒", "1分", "2分", "5分"),
+                    selectedIndex = clipboardOptions
+                        .indexOf(settings.clipboardClearSeconds)
+                        .let { if (it >= 0) it else 1 },
+                    activeTextColor = adaptAccentColor(Color(0xFF30B0C7), isDark),
+                    isDark = isDark,
+                    onSelect = { idx ->
+                        onUpdateSettings {
+                            it.copy(clipboardClearSeconds = clipboardOptions[idx])
+                        }
+                    },
+                    modifier = Modifier.width(175.dp),
+                    height = 33.dp, cornerRadius = 10.dp,
+                    innerPadding = 3.dp, fontSize = dimens.textSm
+                )
+            }
         }
 
         Spacer(Modifier.height(20.dp))
 
         SettingsGroup(title = "数据管理", isDark = isDark) {
-            SettingActionRow(Icons.Rounded.Lock, Color(0xFF007AFF), "加密导出密码本", "独立 AES 加密保护", isDark, onOpenExport)
+            SettingActionRow(
+                Icons.Rounded.Lock, Color(0xFF007AFF), "加密导出备份",
+                if (settings.lastBackupAt > 0L) {
+                    "重新验证后自选位置 · Argon2id · 上次 " +
+                        java.text.SimpleDateFormat(
+                            "yyyy-MM-dd", java.util.Locale.CHINA
+                        ).format(java.util.Date(settings.lastBackupAt))
+                } else {
+                    "重新验证后自选位置 · Argon2id · 从未导出"
+                },
+                isDark, onOpenExport
+            )
             SettingsDivider(isDark)
-            SettingActionRow(Icons.Rounded.Key, Color(0xFFAF52DE), "解密恢复密码本", "从加密文件恢复数据", isDark, onOpenImport)
+            SettingActionRow(
+                Icons.Rounded.Key, Color(0xFFAF52DE), "从备份恢复",
+                "预检预览后合并/替换恢复 · 失败不覆盖现有库",
+                isDark, onOpenImport
+            )
             SettingsDivider(isDark)
             SettingActionRow(Icons.Rounded.AssignmentReturned, Color(0xFFFF8A65), "从剪贴板智能转换", "从个人记录导入(仅支持段落式)", isDark, onOpenSmartConvert)
         }
@@ -478,6 +677,20 @@ fun SettingsScreen(
                 Text("Tun & PaMa AG", fontSize = exemptDimens.textXs, fontWeight = LaClaveBoldWeight, color = mutedColor)
             }
         }
+    }
+
+    if (showSecurityCenter) {
+        SecurityCenterSheet(
+            report = securityReport,
+            events = securityEvents,
+            vaultCreatedAt = vaultCreatedAt,
+            onDismiss = { showSecurityCenter = false },
+            onOpenEntry = { entryId ->
+                showSecurityCenter = false
+                onOpenSecurityEntry(entryId)
+            },
+            onOpened = { onSecurityCenterOpened(securityReport.toEventDetail()) }
+        )
     }
 
     if (showAssociationManager) {

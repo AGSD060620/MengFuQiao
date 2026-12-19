@@ -60,37 +60,63 @@ object VaultCryptoMapper {
         createdAtFallback: Long = System.currentTimeMillis(),
         existing: VaultEntryEntity? = null
     ): VaultEntryEntity {
-        val itemType = existing?.itemType ?: "login"
-        val schemaVersion = existing?.schemaVersion ?: 1
+        // 阶段5：类型以 DTO 为准；但旧备份（无 itemType，默认 login）同 id 覆盖
+        // 本地资产时保留本地类型与 payload，绝不把资产降级成空账号条目。
+        val keepExistingAsset = existing != null &&
+            existing.itemType != "login" && note.itemType == "login"
+        val itemType = if (keepExistingAsset) existing!!.itemType else note.itemType
+        val schemaVersion = if (keepExistingAsset) {
+            existing!!.schemaVersion
+        } else {
+            note.schemaVersion.coerceAtLeast(1)
+        }
+        val isAsset = itemType != "login"
         fun aad(field: String) = fieldAad(note.id, itemType, schemaVersion, field)
         return VaultEntryEntity(
             id = note.id,
             categoryName = note.category.ifBlank { "未分类" },
             colorHex = note.color,
             titleEnc = encryptField(dekBytes, note.title, aad("titleEnc")),
-            accountEnc = encryptField(dekBytes, note.account, aad("accountEnc")),
-            passwordEnc = note.password?.let { encryptField(dekBytes, it, aad("passwordEnc")) },
-            extraEnc = note.extra?.let { encryptField(dekBytes, it, aad("extraEnc")) },
-            iconEnc = note.iconBase64?.let { encryptField(dekBytes, it, aad("iconEnc")) },
+            accountEnc = encryptField(
+                dekBytes, if (isAsset) "" else note.account, aad("accountEnc")
+            ),
+            passwordEnc = if (isAsset) null else note.password?.let {
+                encryptField(dekBytes, it, aad("passwordEnc"))
+            },
+            extraEnc = if (isAsset) null else note.extra?.let {
+                encryptField(dekBytes, it, aad("extraEnc"))
+            },
+            iconEnc = if (isAsset) null else note.iconBase64?.let {
+                encryptField(dekBytes, it, aad("iconEnc"))
+            },
             createdAt = existing?.createdAt
                 ?: note.createdAt.takeIf { it > 0L }
                 ?: createdAtFallback,
             updatedAt = note.updatedAt,
             isDeleted = false,
             itemType = itemType,
-            payloadEnc = existing?.payloadEnc,
+            // 资产整包 payload 加密，AAD 绑记录ID/类型/schemaVersion/字段名
+            payloadEnc = when {
+                !isAsset -> null
+                keepExistingAsset -> existing!!.payloadEnc
+                else -> encryptField(
+                    dekBytes, note.payloadJson ?: "{\"fields\":[]}", aad("payloadEnc")
+                )
+            },
             schemaVersion = schemaVersion,
             isFavorite = note.isFavorite,
             lastUsedAt = maxOf(note.lastUsedAt, existing?.lastUsedAt ?: 0L),
-            groupId = note.groupId ?: existing?.groupId,
+            groupId = if (isAsset) null else note.groupId ?: existing?.groupId,
             categoryId = existing?.categoryId
         )
     }
 
     /** 该条目是否仍有旧格式（无 AAD）密文字段待渐进重加密 */
     fun needsAadUpgrade(entity: VaultEntryEntity): Boolean =
-        listOf(entity.titleEnc, entity.accountEnc, entity.passwordEnc, entity.extraEnc, entity.iconEnc)
-            .any { it != null && !isV2Field(it) }
+        listOf(
+            entity.titleEnc, entity.accountEnc, entity.passwordEnc,
+            entity.extraEnc, entity.iconEnc, entity.payloadEnc
+        ).any { it != null && !isV2Field(it) }
 
     private fun aadOf(entity: VaultEntryEntity, field: String): ByteArray =
         fieldAad(entity.id, entity.itemType, entity.schemaVersion, field)
@@ -109,7 +135,12 @@ object VaultCryptoMapper {
             isFavorite = entity.isFavorite,
             lastUsedAt = entity.lastUsedAt,
             createdAt = entity.createdAt,
-            groupId = entity.groupId
+            groupId = entity.groupId,
+            itemType = entity.itemType,
+            payloadJson = entity.payloadEnc?.let {
+                decryptField(dekBytes, it, aadOf(entity, "payloadEnc"))
+            },
+            schemaVersion = entity.schemaVersion
         )
     }
 

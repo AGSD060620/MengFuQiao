@@ -268,8 +268,10 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 )
                 withContext(Dispatchers.IO) { db.vaultDao().upsertVaultMeta(updated) }
                 val wasPending = pendingDekForSetup != null
-                AesGcmCipher.wipe(pendingDekForSetup)
-                pendingDekForSetup = null
+                if (wasPending) {
+                    // dek 即 pending 数组本身，进入后再清零（enterWithDek 内部复制）
+                    pendingDekForSetup = null
+                }
                 _uiState.update {
                     it.copy(
                         masterPassword = it.masterPassword.copy(
@@ -281,9 +283,14 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 }
                 showAlert("主密码已设置", isBottom = true)
                 if (wasPending && !_uiState.value.isAuthPassed) {
-                    enterWithDek(dek)
+                    try {
+                        enterWithDek(dek)
+                    } finally {
+                        AesGcmCipher.wipe(dek)
+                    }
+                } else {
+                    AesGcmCipher.wipe(dek)
                 }
-                if (!wasPending) AesGcmCipher.wipe(dek)
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(

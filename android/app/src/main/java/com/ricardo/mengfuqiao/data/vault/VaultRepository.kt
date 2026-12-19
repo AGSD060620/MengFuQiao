@@ -59,16 +59,17 @@ class VaultRepository(
     /** 全量解密条目并拼装 URI 绑定与标签（标签名密文仅在此解锁态内存中解密） */
     private suspend fun loadNotesLocked(
         dek: ByteArray,
-        entities: List<com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity> =
-            vaultDao.getActiveEntries()
+        entities: List<com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity>? = null
     ): List<PassNoteDto> {
+        // 默认参数不能调用 suspend 函数（Kotlin 不支持），未传时在此加载
+        val rows = entities ?: vaultDao.getActiveEntries()
         val urisByEntryId = uriDao.getAllUris().groupBy { it.entryId }
         val tagNameById = vaultDao.getAllTags().mapNotNull { tag ->
             runCatching { tag.id to VaultCryptoMapper.decryptTagName(dek, tag.id, tag.nameEnc) }
                 .getOrNull()
         }.toMap()
         val tagsByEntryId = vaultDao.getAllEntryTags().groupBy({ it.entryId }, { it.tagId })
-        return entities.map { entity ->
+        return rows.map { entity ->
             val noteUris = urisByEntryId[entity.id]
                 .orEmpty()
                 .mapNotNull { row ->
@@ -84,7 +85,9 @@ class VaultRepository(
     }
 
     private suspend fun refreshCategoriesLocked() {
+        // 阶段5：资产系统分类仅满足外键，不出现在密码页分类列表/管理中
         _categories.value = vaultDao.getAllCategories()
+            .filter { it.name != ASSET_CATEGORY_NAME }
             .map { CategoryInfo(it.id, it.name, it.colorHex) }
     }
 
@@ -148,7 +151,13 @@ class VaultRepository(
         withContext(Dispatchers.IO) {
             val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
             val now = System.currentTimeMillis()
-            val catName = note.category.trim().ifBlank { "未分类" }
+            // 阶段5：扩展资产统一归入系统分类（外键占位），不进密码页分类体系
+            val isAsset = AssetType.isAssetType(note.itemType)
+            val catName = if (isAsset) {
+                ASSET_CATEGORY_NAME
+            } else {
+                note.category.trim().ifBlank { "未分类" }
+            }
             val existingCat = vaultDao.getAllCategories().find { it.name == catName }
             val catColor = note.color ?: existingCat?.colorHex ?: VibrantColors.PALETTE[0]
             val cleanUris = note.uris
@@ -175,7 +184,8 @@ class VaultRepository(
                 VaultCryptoMapper.toEntity(normalizedNote, dek, now, existing = existingEntry)
                     .copy(categoryId = category.id)
             )
-            syncUrisForNote(normalizedNote, dek, now)
+            // 资产不参与自动填充 URI 绑定；标签与收藏与第一页一致
+            if (!isAsset) syncUrisForNote(normalizedNote, dek, now)
             syncTagsForNote(normalizedNote, dek, now)
             refreshCategoriesLocked()
 
@@ -419,6 +429,9 @@ class VaultRepository(
                 val idx = merged.indexOfFirst { it.id == item.id }
                 if (idx >= 0) {
                     val existing = merged[idx]
+                    // 阶段5：同 id 类型不一致（旧备份 login 撞本地资产等）时保留本地，
+                    // 绝不跨类型覆盖导致 payload 丢失
+                    if (existing.itemType != item.itemType) continue
                     val combinedUris = (existing.uris + item.uris)
                         .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
                         .distinct()
@@ -436,7 +449,21 @@ class VaultRepository(
                     val cleanUris = item.uris
                         .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
                         .distinct()
-                    merged.add(item.copy(uris = cleanUris))
+                    merged.add(
+                        item.copy(
+                            uris = if (AssetType.isAssetType(item.itemType)) {
+                                emptyList()
+                            } else {
+                                cleanUris
+                            },
+                            // 导入资产统一归入系统分类，不污染密码页分类
+                            category = if (AssetType.isAssetType(item.itemType)) {
+                                ASSET_CATEGORY_NAME
+                            } else {
+                                item.category
+                            }
+                        )
+                    )
                 }
             }
             return merged

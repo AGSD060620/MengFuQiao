@@ -414,12 +414,13 @@ fun LaClaveRootScreen(
                                         }
                                     }
                                     .clip(RoundedCornerShape(29.dp))
-                                    .background(Color.White.copy(alpha = 0.55f))
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                            .copy(alpha = 0.94f)
+                                    )
                                     .border(
                                         1.dp,
-                                        Brush.linearGradient(
-                                            listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.3f))
-                                        ),
+                                        MaterialTheme.colorScheme.outlineVariant,
                                         RoundedCornerShape(29.dp)
                                     )
                                     .padding(5.dp),
@@ -437,16 +438,31 @@ fun LaClaveRootScreen(
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(24.dp))
                                             .background(
-                                                if (selected) Color.White.copy(alpha = 0.9f)
-                                                else Color.Transparent
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else Color.Transparent
                                             )
                                             .clickable { viewModel.selectTab(tab) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+                                            val tabColor = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                            Icon(
+                                                icon,
+                                                contentDescription = label,
+                                                tint = tabColor,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                             Spacer(Modifier.size(6.dp))
-                                            Text(label, fontWeight = LaClaveBoldWeight)
+                                            Text(
+                                                label,
+                                                fontWeight = LaClaveBoldWeight,
+                                                color = tabColor
+                                            )
                                         }
                                     }
                                 }

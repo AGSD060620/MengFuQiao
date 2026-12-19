@@ -95,7 +95,7 @@ class CryptoCompatContractTest {
         val exportedJson = BackupCryptoService.exportModernBackup(sampleNotes, "export-secret-2026".toCharArray())
         val imported = BackupCryptoService.importBackupSmart(exportedJson, "export-secret-2026".toCharArray())
 
-        assertEquals(2, imported.version)
+        assertEquals(3, imported.version)
         assertEquals(sampleNotes, imported.notes)
 
         // 篡改密文触发 checksum 不匹配拒绝

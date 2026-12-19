@@ -121,7 +121,7 @@ object BrandIcons {
         BrandIcon("智联招聘", "智", 0xFF2B7CD3, "工作", listOf("智联")),
         BrandIcon("贝壳找房", "贝", 0xFF00AE66, "生活", listOf("贝壳", "链家")),
         BrandIcon("学习强国", "强", 0xFFC7000B, "教育"),
-        BrandIcon("其他", "钥", 0xFF8E8E93, "其他")
+        BrandIcon("其他", "钥", 0xFF5D5D5D, "其他")
     )
 
     /**
@@ -169,7 +169,7 @@ fun BrandIconView(title: String, fallbackColorHex: String?, size: Dp = 52.dp, ic
     val brand = BrandIcons.match(title)
     val bg = brand?.let { Color(it.colorHex) }
         ?: fallbackColorHex?.removePrefix("#")?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
-        ?: Color(0xFF8E8E93)
+        ?: Color(0xFF5D5D5D)
     val mark = brand?.mark?.ifEmpty { "" }
         ?: title.trim().take(1).uppercase().ifEmpty { "钥" }
     Box(

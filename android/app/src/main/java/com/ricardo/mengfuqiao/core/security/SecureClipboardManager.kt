@@ -21,9 +21,15 @@ object SecureClipboardManager {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastCopiedTimestamp: Long = 0L
+    private var lastClearDelayMs: Long = CLIPBOARD_CLEAR_DELAY_MS
     private var clearRunnable: Runnable? = null
 
-    fun copySensitive(context: Context, text: String, markSensitive: Boolean = true): Boolean {
+    fun copySensitive(
+        context: Context,
+        text: String,
+        markSensitive: Boolean = true,
+        clearDelayMs: Long = CLIPBOARD_CLEAR_DELAY_MS
+    ): Boolean {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
         return try {
             val clipData = ClipData.newPlainText(SENSITIVE_CLIP_LABEL, text)
@@ -34,11 +40,12 @@ object SecureClipboardManager {
             }
             clipboard.setPrimaryClip(clipData)
             lastCopiedTimestamp = System.currentTimeMillis()
+            lastClearDelayMs = clearDelayMs.coerceIn(10_000L, 1_800_000L)
 
             clearRunnable?.let { handler.removeCallbacks(it) }
             val task = Runnable { clearClipboardInternal(context.applicationContext) }
             clearRunnable = task
-            handler.postDelayed(task, CLIPBOARD_CLEAR_DELAY_MS)
+            handler.postDelayed(task, lastClearDelayMs)
             true
         } catch (_: Exception) {
             false
@@ -54,7 +61,7 @@ object SecureClipboardManager {
     fun checkAndClearExpiredClipboard(context: Context) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         val now = System.currentTimeMillis()
-        if (lastCopiedTimestamp > 0L && now - lastCopiedTimestamp >= CLIPBOARD_CLEAR_DELAY_MS) {
+        if (lastCopiedTimestamp > 0L && now - lastCopiedTimestamp >= lastClearDelayMs) {
             val desc = clipboard.primaryClipDescription
             if (clipboard.hasPrimaryClip() && desc?.label == SENSITIVE_CLIP_LABEL) {
                 clearClipboardInternal(context.applicationContext)

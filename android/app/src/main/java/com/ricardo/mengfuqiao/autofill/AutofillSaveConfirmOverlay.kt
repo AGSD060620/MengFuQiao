@@ -66,7 +66,7 @@ internal fun AutofillSaveConfirmOverlay(
 ) {
     val dimens = LocalLaClaveDimens.current
     val sheetBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val isUpdate = decision is AutofillSaveDecision.UpdateExisting
     val accentColor = parseHexColor(
         hex = when (decision) {
@@ -127,7 +127,7 @@ internal fun AutofillSaveConfirmOverlay(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7))
+                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4))
                             .jellyClickable(enabled = !isSubmitting, onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
@@ -185,7 +185,7 @@ internal fun AutofillSaveConfirmOverlay(
                                         .padding(end = 10.dp)
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA))
+                                        .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
                                         .jellyClickable(onClick = onToggleShowPassword),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -204,7 +204,7 @@ internal fun AutofillSaveConfirmOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F7))
+                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF4F4F4))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -226,7 +226,7 @@ internal fun AutofillSaveConfirmOverlay(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA))
+                                .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
                                 .jellyClickable(onClick = onToggleShowPassword),
                             contentAlignment = Alignment.Center
                         ) {
@@ -248,7 +248,7 @@ internal fun AutofillSaveConfirmOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7))
+                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4))
                             .jellyClickable(enabled = !isSubmitting, onClick = onDismiss)
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center

@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +65,9 @@ import com.ricardo.mengfuqiao.ui.components.FloatingAlertBanner
 import com.ricardo.mengfuqiao.ui.components.LaClaveConfirmDialog
 import com.ricardo.mengfuqiao.ui.editor.AutofillConfigTopDrawer
 import com.ricardo.mengfuqiao.ui.editor.PassEditorDrawer
+import com.ricardo.mengfuqiao.data.vault.AssetLogic
 import com.ricardo.mengfuqiao.ui.passwords.PasswordListScreen
+import com.ricardo.mengfuqiao.ui.vault.VaultAssetScreen
 import com.ricardo.mengfuqiao.data.vault.VaultSortMode
 import com.ricardo.mengfuqiao.ui.settings.AboutDialog
 import com.ricardo.mengfuqiao.ui.settings.AutofillGuideDialog
@@ -205,7 +208,7 @@ fun LaClaveRootScreen(
                             ) { tab ->
                                 when (tab) {
                                     MainTab.HOME -> PasswordListScreen(
-                                        notes = state.notes,
+                                        notes = AssetLogic.loginNotesOf(state.notes),
                                         categories = state.categories,
                                         visiblePasswordIds = state.visiblePasswordIds,
                                         allowPasswordCopy = state.settings.allowPasswordCopy,
@@ -246,6 +249,27 @@ fun LaClaveRootScreen(
                                         onDeleteCategory = viewModel::deleteCategory
                                     )
 
+                                    MainTab.VAULT -> VaultAssetScreen(
+                                        assets = AssetLogic.assetsOf(state.notes),
+                                        allowCopy = state.settings.allowPasswordCopy,
+                                        onSaveAsset = viewModel::saveAsset,
+                                        onToggleFavorite = { asset ->
+                                            viewModel.setNoteFavorite(
+                                                asset.id, !asset.isFavorite
+                                            )
+                                        },
+                                        onDeleteAsset = { id ->
+                                            viewModel.requestDeleteNote(id)
+                                        },
+                                        onCopyField = { asset, label, value ->
+                                            viewModel.copySensitive(
+                                                context, value,
+                                                "$label 已复制，60 秒后自动清除",
+                                                noteId = asset.id
+                                            )
+                                        }
+                                    )
+
                                     MainTab.SETTINGS -> SettingsScreen(
                                         settings = state.settings,
                                         onUpdateSettings = viewModel::updateSettings,
@@ -283,7 +307,7 @@ fun LaClaveRootScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 56.dp, vertical = 14.dp),
+                                .padding(horizontal = 28.dp, vertical = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             // 液态玻璃 Q 弹拖动：横向拉动时胶囊跟手移动并拉伸，松手弹簧回弹
@@ -346,13 +370,10 @@ fun LaClaveRootScreen(
                             ) {
                                 listOf(
                                     Triple(MainTab.HOME, "密码", Icons.Rounded.Lock),
+                                    Triple(MainTab.VAULT, "保险库", Icons.Rounded.Shield),
                                     Triple(MainTab.SETTINGS, "我", Icons.Rounded.Person)
                                 ).forEach { (tab, label, icon) ->
-                                    val selected = if (tab == MainTab.SETTINGS) {
-                                        state.activeTab == MainTab.SETTINGS
-                                    } else {
-                                        state.activeTab != MainTab.SETTINGS
-                                    }
+                                    val selected = state.activeTab == tab
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -388,7 +409,7 @@ fun LaClaveRootScreen(
                 )
             }
 
-            if (state.isAuthPassed && state.activeTab != MainTab.SETTINGS) {
+            if (state.isAuthPassed && state.activeTab == MainTab.HOME) {
                 val topInsetDp = 0.dp
                 Box(
                     modifier = Modifier
@@ -411,7 +432,7 @@ fun LaClaveRootScreen(
                         editorDraft = state.editorDraft,
                         isAutofillConfigOpen = state.showAutofillBindingDialog,
                         magneticTopDrawerBottomPx = liveTopDrawerBottomPx,
-                        allNotes = state.notes,
+                        allNotes = AssetLogic.loginNotesOf(state.notes),
                         categoryNames = state.categories.map { it.name },
                         onOpenNew = { viewModel.openEditor(null) },
                         onDismiss = viewModel::closeEditor,
@@ -476,7 +497,10 @@ fun LaClaveRootScreen(
                 LaClaveConfirmDialog(
                     isDark = isDark,
                     visible = state.deleteConfirmNoteId != null,
-                    title = "确认删除此账号？",
+                    title = if (state.notes.any {
+                        it.id == state.deleteConfirmNoteId &&
+                            com.ricardo.mengfuqiao.data.vault.AssetType.isAssetType(it.itemType)
+                    }) "确认删除此资产？" else "确认删除此账号？",
                     message = "此操作不可逆，删除后数据将无法找回。",
                     confirmText = "确认删除",
                     confirmColor = adaptAccentColor(Color(0xFFA10022), isDark),

@@ -89,8 +89,8 @@ internal fun AutofillPickerOverlay(
 ) {
     val dimens = LocalLaClaveDimens.current
     val sheetBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
-    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+    val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val errorAccent = adaptAccentColor(Color(0xFFFF3B30), isDark)
 
     val targetDisplay = when (target) {
@@ -175,7 +175,7 @@ internal fun AutofillPickerOverlay(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7))
+                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4))
                             .jellyClickable(enabled = !isSubmitting, onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
@@ -232,7 +232,7 @@ internal fun AutofillPickerOverlay(
                                     .padding(end = 10.dp)
                                     .size(22.dp)
                                     .clip(CircleShape)
-                                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA))
+                                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
                                     .jellyClickable { onQueryChange("") },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -358,7 +358,7 @@ internal fun AutofillPickerOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7))
+                            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -426,8 +426,8 @@ private fun PickerCredentialItem(
 ) {
     val dimens = LocalLaClaveDimens.current
     val catColor = parseHexColor(note.color, isDark = isDark)
-    val itemBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
-    val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val itemBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
+    val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
 
     Row(
         modifier = Modifier

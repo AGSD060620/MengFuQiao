@@ -157,10 +157,10 @@ fun LaClaveSwitch(
     val resolvedActiveColor = adaptAccentColor(activeColor, isDark)
     val trackColor by animateColorAsState(
         targetValue = when {
-            !enabled -> if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color(0xFFE5E5EA)
+            !enabled -> if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color(0xFFE5E5E5)
             checked -> resolvedActiveColor
             isDark -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> Color(0xFFE5E5EA)
+            else -> Color(0xFFE5E5E5)
         },
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "switch_track"
@@ -215,7 +215,7 @@ fun LaClaveSegmentedControl(
     fontSize: TextUnit? = null,
     trackColor: Color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F5),
     thumbColor: Color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color.White,
-    borderColor: Color? = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
+    borderColor: Color? = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
 ) {
     val dimens = LocalLaClaveDimens.current
     val resolvedFontSize = fontSize ?: dimens.textSm
@@ -263,7 +263,7 @@ fun LaClaveSegmentedControl(
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
                 val resolvedActiveText = adaptAccentColor(activeTextColor, isDark)
-                val inactiveText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+                val inactiveText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) resolvedActiveText else inactiveText,
                     animationSpec = tween(200),
@@ -335,17 +335,17 @@ fun LaClaveInputBox(
             keyboardController?.show()
         }
     }
-    val bgColor = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F7)
+    val bgColor = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF4F4F4)
     val borderColor = when {
         isError -> if (isDark) MaterialTheme.colorScheme.error else Color(0xFFFF3B30)
         isDark -> MaterialTheme.colorScheme.outlineVariant
-        else -> Color(0xFFE5E5EA)
+        else -> Color(0xFFE5E5E5)
     }
     val textColor = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
     val resolvedPlaceholderColor = placeholderColor ?: if (isDark) {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     } else {
-        Color(0xFF8E8E93)
+        Color(0xFF5D5D5D)
     }
     val scrollState = if (internalScroll) rememberScrollState() else null
     val stretchOverscroll = if (internalScroll) remember { Animatable(0f) } else null
@@ -694,10 +694,10 @@ fun LaClaveConfirmDialog(
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val dimens = LocalLaClaveDimens.current
-    val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
+    val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
     val resolvedConfirmColor = adaptAccentColor(confirmColor, isDark)
     val resolvedIconTint = adaptAccentColor(iconTint, isDark)
-    val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+    val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
 
     LaClaveModalContainer(
         isDark = isDark,

@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.SecurityEventEntity
 import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
 import com.ricardo.mengfuqiao.data.db.entities.TagEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
@@ -147,6 +148,27 @@ interface VaultDao {
 
     @Query("DELETE FROM password_history")
     suspend fun clearAllPasswordHistory()
+
+    // ---- 阶段9：安全事件（security_events，只记事件不记秘密）----
+
+    @Insert
+    suspend fun insertSecurityEvent(event: SecurityEventEntity): Long
+
+    @Query("SELECT * FROM security_events ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun getRecentSecurityEvents(limit: Int = 100): List<SecurityEventEntity>
+
+    /** 仅保留最近 keep 条，超出自动清理最旧事件 */
+    @Query(
+        "DELETE FROM security_events WHERE id NOT IN " +
+            "(SELECT id FROM security_events ORDER BY createdAt DESC, id DESC LIMIT :keep)"
+    )
+    suspend fun pruneSecurityEvents(keep: Int = 500)
+
+    @Query("DELETE FROM vault_entry_uris")
+    suspend fun clearAllUris()
+
+    @Query("DELETE FROM entry_tags")
+    suspend fun clearAllEntryTags()
 
     @Transaction
     suspend fun replaceAllData(categories: List<CategoryEntity>, entries: List<VaultEntryEntity>) {

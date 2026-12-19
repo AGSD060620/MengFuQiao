@@ -441,7 +441,9 @@ class AutofillAuthActivity : FragmentActivity() {
 
         val decryptedNotes = try {
             withContext(Dispatchers.IO) {
+                // 阶段5：自动填充只处理 login 条目，扩展资产不参与匹配/保存判定
                 val entities = app.database.vaultDao().getActiveEntries()
+                    .filter { it.itemType == "login" }
                 val urisByEntryId = app.database.vaultEntryUriDao().getAllUris().groupBy { it.entryId }
                 entities.map { entity ->
                     val noteUris = urisByEntryId[entity.id].orEmpty().mapNotNull { row ->

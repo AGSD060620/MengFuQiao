@@ -93,7 +93,7 @@ class AutofillServiceLogicTest {
             onlyBoundEnabled = false
         )
         assertTrue(configured is AutofillAuthPromptStrategy.ShowAuth)
-        assertEquals("解锁 La Clave 以填充", (configured as AutofillAuthPromptStrategy.ShowAuth).inlineTitle)
+        assertEquals("解锁 梦浮桥 以填充", (configured as AutofillAuthPromptStrategy.ShowAuth).inlineTitle)
 
         val configuredSilentToggleOn = AutofillResolutionPolicy.resolveAuthPrompt(
             hasConfiguredMatch = true,
@@ -106,7 +106,7 @@ class AutofillServiceLogicTest {
             onlyBoundEnabled = false
         )
         assertTrue(unboundVisible is AutofillAuthPromptStrategy.ShowAuth)
-        assertEquals("解锁 La Clave 关联填充", (unboundVisible as AutofillAuthPromptStrategy.ShowAuth).inlineTitle)
+        assertEquals("解锁 梦浮桥 关联填充", (unboundVisible as AutofillAuthPromptStrategy.ShowAuth).inlineTitle)
 
         val unboundSilent = AutofillResolutionPolicy.resolveAuthPrompt(
             hasConfiguredMatch = false,

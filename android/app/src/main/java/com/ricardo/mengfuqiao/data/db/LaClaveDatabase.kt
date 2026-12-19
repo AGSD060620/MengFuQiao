@@ -15,6 +15,7 @@ import com.ricardo.mengfuqiao.data.db.entities.TagEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasskeyCredentialEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
+import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
 
 @Database(
@@ -25,9 +26,10 @@ import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
         PasskeyCredentialEntity::class,
         VaultMetaEntity::class,
         TagEntity::class,
-        EntryTagEntity::class
+        EntryTagEntity::class,
+        PasswordHistoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class LaClaveDatabase : RoomDatabase() {
@@ -128,6 +130,29 @@ abstract class LaClaveDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5（阶段6）：纯 SQL 新增 password_history 表（密码历史加密留存，
+         * 阶段1预留设计），不解密、不触碰任何既有表与 *Enc 列。
+         * TOTP 复用 vault_entries.payloadEnc，无需改表。
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `password_history` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`itemId` INTEGER NOT NULL, " +
+                        "`passwordEnc` TEXT NOT NULL, " +
+                        "`changedAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`itemId`) REFERENCES `vault_entries`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_password_history_itemId` " +
+                        "ON `password_history` (`itemId`)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: LaClaveDatabase? = null
 
@@ -140,7 +165,7 @@ abstract class LaClaveDatabase : RoomDatabase() {
                         context.applicationContext,
                         LaClaveDatabase::class.java,
                         DB_NAME
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
                 }.also { instance = it }
             }
         }

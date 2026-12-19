@@ -6,13 +6,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.ricardo.mengfuqiao.data.db.dao.PasskeyCredentialDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultDao
 import com.ricardo.mengfuqiao.data.db.dao.VaultEntryUriDao
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
 import com.ricardo.mengfuqiao.data.db.entities.TagEntity
-import com.ricardo.mengfuqiao.data.db.entities.PasskeyCredentialEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
@@ -24,21 +22,19 @@ import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
         CategoryEntity::class,
         VaultEntryEntity::class,
         VaultEntryUriEntity::class,
-        PasskeyCredentialEntity::class,
         VaultMetaEntity::class,
         TagEntity::class,
         EntryTagEntity::class,
         PasswordHistoryEntity::class,
         SecurityEventEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class LaClaveDatabase : RoomDatabase() {
 
     abstract fun vaultDao(): VaultDao
     abstract fun vaultEntryUriDao(): VaultEntryUriDao
-    abstract fun passkeyCredentialDao(): PasskeyCredentialDao
 
     companion object {
         const val DB_NAME = "laclave_vault.db"
@@ -55,7 +51,7 @@ abstract class LaClaveDatabase : RoomDatabase() {
          * - 新建 vault_meta（主密码 KDF 参数/Salt/被包裹 DEK）；
          * - vault_entries 扩展统一资产列；
          * - categories 重建加自增 id + nameEnc，回填 vault_entries.categoryId；
-         * - passkey_credentials 死表保留不动（阶段10再删，用户已确认）。
+         * - passkey_credentials 死表当时保留，阶段10 v7 迁移删除。
          */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -175,6 +171,17 @@ abstract class LaClaveDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v7（阶段10收尾）：删除上游预留的 passkey_credentials 死表
+         * （从未有业务代码读写）。纯 SQL 删表，不解密、不触碰任何
+         * 既有表与 *Enc 列，旧数据不受影响。
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `passkey_credentials`")
+            }
+        }
+
         @Volatile
         private var instance: LaClaveDatabase? = null
 
@@ -189,7 +196,7 @@ abstract class LaClaveDatabase : RoomDatabase() {
                         DB_NAME
                     ).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                        MIGRATION_4_5, MIGRATION_5_6
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
                     ).build()
                 }.also { instance = it }
             }

@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore binary files
+        run: |
+          python3 - << 'PYEOF'
+          import base64, os, glob, urllib.request
+          # 未改动的二进制资源（启动图、字体、gradle-wrapper 等）从原项目仓库拉取
+          upstream = ['android/app/src/main/res/drawable-land-hdpi/splash.png', 'android/app/src/main/res/drawable-land-mdpi/splash.png', 'android/app/src/main/res/drawable-land-xhdpi/splash.png', 'android/app/src/main/res/drawable-land-xxhdpi/splash.png', 'android/app/src/main/res/drawable-land-xxxhdpi/splash.png', 'android/app/src/main/res/drawable-nodpi/laclave_bgr2.png', 'android/app/src/main/res/drawable-nodpi/laclave_logo.png', 'android/app/src/main/res/drawable-port-hdpi/splash.png', 'android/app/src/main/res/drawable-port-mdpi/splash.png', 'android/app/src/main/res/drawable-port-xhdpi/splash.png', 'android/app/src/main/res/drawable-port-xxhdpi/splash.png', 'android/app/src/main/res/drawable-port-xxxhdpi/splash.png', 'android/app/src/main/res/drawable/laclave_bgr1.png', 'android/app/src/main/res/font/pacifico_regular.ttf', 'android/gradle/wrapper/gradle-wrapper.jar']
+          for path in upstream:
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              url = 'https://raw.githubusercontent.com/nexen33/LaClaveApp/main/' + path
+              urllib.request.urlretrieve(url, path)
+          # 本项目新图标（base64 分片）
+          seen = set()
+          for fn in sorted(glob.glob('scripts/icons_*.b64')):
+              for line in open(fn):
+                  path, data = line.strip().split(':', 1)
+                  os.makedirs(os.path.dirname(path), exist_ok=True)
+                  mode = 'ab' if path in seen else 'wb'
+                  seen.add(path)
+                  open(path, mode).write(base64.b64decode(data))
+          PYEOF
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MengFuQiao-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk

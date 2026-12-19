@@ -34,6 +34,17 @@ class AutoLockCoordinator(
     @Volatile
     var isSystemIntentActive: Boolean = false
 
+    /**
+     * 阶段9 前台无操作自动锁定秒数（用户设置，默认 40 秒）；
+     * 新建条目抽屉展开时取 max(60 秒, 本值)，避免编辑中途被锁。
+     * 切后台锁定固定 8 秒不变。
+     */
+    @Volatile
+    var inactivityTimeoutSeconds: Int = 40
+        set(value) {
+            field = value.coerceIn(15, 1800)
+        }
+
     fun onUnlocked(isNewEntryDrawerOpen: Boolean) {
         autoExitJob?.cancel()
         autoExitJob = null
@@ -119,7 +130,11 @@ class AutoLockCoordinator(
 
     private fun scheduleInactivityLock(isNewEntryDrawerOpen: Boolean) {
         inactivityJob?.cancel()
-        val timeoutMs = if (isNewEntryDrawerOpen) INACTIVITY_NEW_ENTRY_MS else INACTIVITY_DEFAULT_MS
+        val timeoutMs = if (isNewEntryDrawerOpen) {
+            maxOf(INACTIVITY_NEW_ENTRY_MS, inactivityTimeoutSeconds * 1000L)
+        } else {
+            inactivityTimeoutSeconds * 1000L
+        }
         inactivityJob = scope.launch {
             delay(timeoutMs)
             onLock(true)

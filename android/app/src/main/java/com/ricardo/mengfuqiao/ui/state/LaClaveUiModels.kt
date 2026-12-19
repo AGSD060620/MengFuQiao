@@ -1,6 +1,9 @@
 package com.ricardo.mengfuqiao.ui.state
 
 import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
+import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
+import com.ricardo.mengfuqiao.data.backup.BackupHeaderInfo
+import com.ricardo.mengfuqiao.data.backup.RestoreMode
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.data.vault.CategoryInfo
@@ -9,7 +12,10 @@ import com.ricardo.mengfuqiao.data.vault.CategoryInfo
 enum class MainTab { HOME, VAULT, SETTINGS }
 
 enum class CryptoDialogMode {
+    /** 阶段8 导出前重新验证（主密码或指纹） */
+    EXPORT_REAUTH,
     EXPORT,
+    /** 阶段8 恢复预检预览 + 备份密码 + 恢复模式 */
     IMPORT,
     SMART_IMPORT,
     SMART_CONVERT,
@@ -24,7 +30,13 @@ data class CryptoDialogState(
     val discoveredFileUri: String = "",
     val parsedSmartNotes: List<PassNoteDto> = emptyList(),
     val smartMergedDuplicateCount: Int = 0,
-    val isProcessing: Boolean = false
+    val isProcessing: Boolean = false,
+    // ---- 阶段8 备份恢复预检 / 导出再验证 ----
+    val importFileName: String = "",
+    val precheckInfo: BackupHeaderInfo? = null,
+    val precheckError: String? = null,
+    val restoreMode: RestoreMode = RestoreMode.MERGE,
+    val reauthError: String? = null
 )
 
 enum class AlertSeverity { SUCCESS, ERROR, INFO }
@@ -92,6 +104,10 @@ data class LaClaveUiState(
     val autofillBindingDraftUris: List<String>? = null,
     val deleteConfirmNoteId: Long? = null,
     val cryptoDialog: CryptoDialogState = CryptoDialogState(),
+    /** 阶段9 安全事件（解锁态加载；锁定清空） */
+    val securityEvents: List<SecurityEventRecord> = emptyList(),
+    /** 保险库创建时间（vault_meta.createdAt，0 = 未知） */
+    val vaultCreatedAt: Long = 0L,
     val showAboutDialog: Boolean = false,
     val showAutofillGuideDialog: Boolean = false,
     val alertBanner: AlertBannerState? = null

@@ -205,3 +205,20 @@ data class PasswordHistoryEntity(
     val passwordEnc: String,
     val changedAt: Long
 )
+
+/**
+ * 阶段9 安全事件（v6 新增）：只记录事件类型、非敏感计数 detail 与时间，
+ * 绝不记录密码/TOTP 密钥/验证码/卡号/证件号/密钥材料/解密记录内容。
+ * detail 写入前经 SecurityEventSanitizer 过滤；仅保留最近 500 条。
+ */
+@Entity(
+    tableName = "security_events",
+    indices = [Index(value = ["createdAt"])]
+)
+data class SecurityEventEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val type: String,
+    val detail: String = "",
+    val createdAt: Long
+)

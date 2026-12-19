@@ -92,8 +92,8 @@ fun AboutDialog(
     ) {
         val dimens = LocalLaClaveDimens.current
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
-        val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
-        val outlineHairline = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
+        val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
+        val outlineHairline = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
         val toggleColor = adaptAccentColor(Color(0xFF007AFF), isDark)
 
         Column(
@@ -210,7 +210,7 @@ fun AboutDialog(
                     .heightIn(max = 260.dp)
                     .padding(bottom = 25.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F7))
+                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF4F4F4))
                     .border(1.dp, outlineHairline, RoundedCornerShape(16.dp))
                     .padding(15.dp)
                     .verticalScroll(rememberScrollState())
@@ -224,7 +224,7 @@ fun AboutDialog(
                 )
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(verStyle) { append("v1.2.5 (当前)\n") }
+                        withStyle(verStyle) { append("v2.0.0 (当前)\n") }
                         append("- 新增：系统自动填充，多种方式配置与填充\n")
                         append("- 新增：设置页自动填充使用说明\n")
                         append("- 优化：自动填充登录保存、推荐匹配等机制\n")
@@ -282,7 +282,7 @@ fun AboutDialog(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA))
+                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
                     .jellyClickable(enabled = isOpen, onClick = onDismiss)
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center

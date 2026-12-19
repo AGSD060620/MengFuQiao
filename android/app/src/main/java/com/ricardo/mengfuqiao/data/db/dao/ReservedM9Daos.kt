@@ -52,6 +52,10 @@ interface VaultEntryUriDao {
     @Query("DELETE FROM vault_entry_uris WHERE uriId = :uriId")
     suspend fun deleteByUriId(uriId: Long)
 
+    /** 阶段7 关联管理：批量解除自动记忆关联（手动关联不受影响） */
+    @Query("DELETE FROM vault_entry_uris WHERE isAutoLearned = 1")
+    suspend fun deleteAutoLearnedUris()
+
     @Query("UPDATE vault_entry_uris SET lastMatchedAt = :lastMatchedAt WHERE uriId = :uriId")
     suspend fun updateLastMatchedAt(uriId: Long, lastMatchedAt: Long)
 

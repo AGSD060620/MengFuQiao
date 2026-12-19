@@ -1037,6 +1037,18 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** 阶段5：保存扩展资产（payload 整包加密落盘，见 VaultCryptoMapper） */
+    fun saveAsset(asset: PassNoteDto) {
+        viewModelScope.launch {
+            runCatching { vaultRepo.upsertNote(asset) }
+                .onSuccess {
+                    hasActiveEntriesCached = true
+                    showAlert("已保存", isBottom = true)
+                }
+                .onFailure { showAlert("保存失败，请重试", isBottom = true) }
+        }
+    }
+
     fun requestDeleteNote(id: Long?) {
         _uiState.update { it.copy(deleteConfirmNoteId = id) }
     }
@@ -1060,7 +1072,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
-            showAlert("账号已删除", isBottom = true)
+            showAlert("已删除", isBottom = true)
         }
     }
 
@@ -1189,7 +1201,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         cryptoDialog = CryptoDialogState()
                     )
                 }
-                showAlert("成功恢复 ${res.notes.size} 条账号 🔓 ($label)", isBottom = true)
+                showAlert("成功恢复 ${res.notes.size} 条记录 🔓 ($label)", isBottom = true)
             } catch (e: Exception) {
                 _uiState.update { it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false)) }
                 showAlert("❌ ${e.message ?: "解密失败：密钥错误或文件损坏"}", isBottom = true)

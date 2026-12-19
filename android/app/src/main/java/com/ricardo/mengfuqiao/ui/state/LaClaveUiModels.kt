@@ -4,7 +4,8 @@ import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.data.vault.CategoryInfo
 
-enum class MainTab { HOME, SETTINGS }
+/** 三页导航：密码 / 保险库（扩展资产，阶段5）/ 我 */
+enum class MainTab { HOME, VAULT, SETTINGS }
 
 enum class CryptoDialogMode {
     EXPORT,

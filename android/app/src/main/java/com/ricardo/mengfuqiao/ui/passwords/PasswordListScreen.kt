@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ricardo.mengfuqiao.core.autofill.AssociationLogic
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
+import com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto
 import com.ricardo.mengfuqiao.data.vault.CategoryInfo
 import com.ricardo.mengfuqiao.data.vault.VaultFilter
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
@@ -88,7 +90,12 @@ fun PasswordListScreen(
     onSortModeChange: (VaultSortMode) -> Unit,
     onCreateCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
-    onDeleteCategory: (String) -> Unit
+    onDeleteCategory: (String) -> Unit,
+    // 阶段6 密码历史 / 阶段7 关联展示
+    onRestoreHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
+    onDeleteHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
+    onClearHistory: (PassNoteDto) -> Unit = {},
+    onCopyHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> }
 ) {
     var detailNoteId by remember { mutableStateOf<Long?>(null) }
     var showBrandPicker by remember { mutableStateOf(false) }
@@ -444,6 +451,34 @@ fun PasswordListScreen(
                     )
                     Text(note.extra, fontSize = 15.sp)
                 }
+                // 阶段7：已关联应用/网址（编辑在编辑页或「我 → 应用关联管理」）
+                if (note.uris.isNotEmpty()) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        "已关联应用 / 网址（${note.uris.size}）",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    note.uris.forEach { uri ->
+                        Text(
+                            "· " + AssociationLogic.displayLabel(uri),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // 阶段6：密码历史（加密留存，恢复时当前密码自动留存）
+                PasswordHistorySection(
+                    note = note,
+                    allowCopy = allowPasswordCopy,
+                    onRestore = { entry -> onRestoreHistory(note, entry) },
+                    onDelete = { entry -> onDeleteHistory(note, entry) },
+                    onClear = { onClearHistory(note) },
+                    onCopy = { entry -> onCopyHistory(note, entry) }
+                )
+
                 Spacer(Modifier.height(20.dp))
                 TextButton(
                     onClick = {
@@ -802,5 +837,140 @@ private fun CategoryManagerSheet(
             }
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+/**
+ * 阶段6 密码历史区：默认折叠、条目默认遮蔽；显示/复制/恢复/删除/清空。
+ * 恢复与清空为两步确认（恢复本身可逆：当前密码会先留存进历史）。
+ */
+@Composable
+private fun PasswordHistorySection(
+    note: PassNoteDto,
+    allowCopy: Boolean,
+    onRestore: (PasswordHistoryDto) -> Unit,
+    onDelete: (PasswordHistoryDto) -> Unit,
+    onClear: () -> Unit,
+    onCopy: (PasswordHistoryDto) -> Unit
+) {
+    var expanded by remember(note.id) { mutableStateOf(false) }
+    var revealedIds by remember(note.id) { mutableStateOf<Set<Long>>(emptySet()) }
+    var confirmRestoreId by remember(note.id) { mutableStateOf<Long?>(null) }
+    var confirmClear by remember(note.id) { mutableStateOf(false) }
+    val history = note.passwordHistory
+
+    Spacer(Modifier.height(18.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 4.dp)
+    ) {
+        Text(
+            "密码历史（${history.size}）",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            if (expanded) "收起" else "查看",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    if (!expanded) return
+    if (history.isEmpty()) {
+        Text(
+            "暂无历史密码。修改密码后，旧密码会自动加密留存到这里。",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    history.forEach { entry ->
+        val revealed = entry.id in revealedIds
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Text(
+                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(entry.changedAt)) + " 替换",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (revealed) entry.password else "••••••••",
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        revealedIds = if (revealed) {
+                            revealedIds - entry.id
+                        } else {
+                            revealedIds + entry.id
+                        }
+                    },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        if (revealed) Icons.Rounded.VisibilityOff
+                        else Icons.Rounded.Visibility,
+                        contentDescription = if (revealed) "隐藏历史密码" else "显示历史密码",
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                if (allowCopy) {
+                    IconButton(
+                        onClick = { onCopy(entry) },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ContentCopy,
+                            contentDescription = "复制历史密码",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        if (confirmRestoreId == entry.id) {
+                            confirmRestoreId = null
+                            onRestore(entry)
+                        } else {
+                            confirmRestoreId = entry.id
+                        }
+                    }
+                ) {
+                    Text(if (confirmRestoreId == entry.id) "确认恢复？" else "恢复")
+                }
+                IconButton(
+                    onClick = { onDelete(entry) },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = "删除这条历史",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+    }
+    TextButton(
+        onClick = {
+            if (confirmClear) {
+                confirmClear = false
+                onClear()
+            } else {
+                confirmClear = true
+            }
+        }
+    ) {
+        Text(
+            if (confirmClear) "确认清空全部历史？" else "清空密码历史",
+            color = MaterialTheme.colorScheme.error,
+            fontSize = 13.sp
+        )
     }
 }

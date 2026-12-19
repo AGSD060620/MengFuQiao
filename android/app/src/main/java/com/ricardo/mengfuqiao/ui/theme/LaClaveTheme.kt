@@ -161,7 +161,13 @@ private val LightColors = lightColorScheme(
     onSurface = Color(0xFF0D0D0D),
     surfaceVariant = Color(0xFFF4F4F4),
     onSurfaceVariant = Color(0xFF5D5D5D),
-    outline = Color(0xFFE5E5E5),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF9F9F9),
+    surfaceContainer = Color(0xFFF4F4F4),
+    surfaceContainerHigh = Color(0xFFECECEC),
+    surfaceContainerHighest = Color(0xFFE5E5E5),
+    outline = Color(0xFFD9D9D9),
+    outlineVariant = Color(0xFFE5E5E5),
     error = Color(0xFFA10022),
     onError = Color.White
 )
@@ -191,6 +197,22 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFFF6E66),
     onError = DarkAccentOnColor
 )
+
+/**
+ * 阶段10 设计令牌：ChatGPT Android 风格统一圆角/间距/图标尺寸。
+ * 深色深灰底(#212121)+略浅卡片(#2F2F2F)+白灰文字；浅色白底+浅灰辅助+深色文字。
+ * 不复制 ChatGPT 品牌 Logo，仅借鉴简洁设计语言。
+ */
+object LaClaveDesign {
+    val radiusPill = 24.dp       // 搜索/输入框胶囊圆角
+    val radiusCard = 20.dp       // 列表卡片/分组卡
+    val radiusSheet = 28.dp      // 顶部弹出面板
+    val radiusChip = 16.dp
+    val screenPadding = 16.dp
+    val cardSpacing = 12.dp
+    val iconBox = 44.dp
+    val dividerAlpha = 1f
+}
 
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

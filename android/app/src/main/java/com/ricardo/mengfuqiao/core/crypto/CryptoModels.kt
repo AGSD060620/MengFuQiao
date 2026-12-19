@@ -48,7 +48,7 @@ data class PassNoteDto(
     /** 多账号分组标识（vault_entries.groupId，可空；同标题亦可分组展示） */
     val groupId: String? = null,
     // ---- 阶段5 扩展数字资产（旧备份无此字段时取默认值，兼容导入）----
-    /** 条目类型：login 或 bank_card/identity/secure_note/wifi/license/custom */
+    /** 条目类型：login 或 bank_card/identity/secure_note/wifi/license/custom/totp */
     val itemType: String = "login",
     /**
      * 非 login 类型的整包字段 JSON 明文。仅存在于解锁态内存与加密备份容器内；
@@ -56,7 +56,23 @@ data class PassNoteDto(
      */
     val payloadJson: String? = null,
     /** payload 结构版本（vault_entries.schemaVersion） */
-    val schemaVersion: Int = 1
+    val schemaVersion: Int = 1,
+    // ---- 阶段6 密码历史（旧备份无此字段时取默认值，兼容导入）----
+    /**
+     * 历史密码明文仅存在于解锁态内存与加密备份容器内；落盘为
+     * password_history.passwordEnc 密文（AAD 绑定）。为空时不写入备份 JSON。
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val passwordHistory: List<PasswordHistoryDto> = emptyList()
+)
+
+/** 阶段6 单条密码历史（id 为本地 password_history 行 id，导入时可重新分配） */
+@Serializable
+data class PasswordHistoryDto(
+    val id: Long = 0L,
+    val password: String,
+    val changedAt: Long
 )
 
 @Serializable

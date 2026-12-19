@@ -22,6 +22,7 @@ import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
 import androidx.lifecycle.lifecycleScope
 import com.ricardo.mengfuqiao.ui.LaClaveRootScreen
 import com.ricardo.mengfuqiao.ui.state.BiometricEnablePrep
+import com.ricardo.mengfuqiao.ui.state.BiometricReauthPrep
 import com.ricardo.mengfuqiao.ui.state.BiometricUnlockPrep
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogMode
 import com.ricardo.mengfuqiao.ui.state.LaClaveUiState
@@ -61,15 +62,17 @@ class MainActivity : FragmentActivity() {
                 val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
                     it.readText()
                 } ?: ""
-                val trimmed = raw.trim()
-                if (trimmed.startsWith("[") || (trimmed.startsWith("{") && !trimmed.contains("\"laclave_vault_backup\""))) {
-                    val parsed = runCatching { CryptoJson.compact.decodeFromString<JsonElement>(trimmed) }.getOrNull()
-                    if (parsed is JsonArray) {
-                        viewModel.showAlert("❌ 拒绝导入：该文件未加密！", isBottom = true)
-                        return@registerForActivityResult
+                // 阶段8：先预检（格式/版本/KDF/校验和/条目数预览），不通过直接拒绝
+                val displayName = runCatching {
+                    contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
                     }
-                }
-                viewModel.openCryptoDialog(CryptoDialogMode.IMPORT, raw)
+                }.getOrNull() ?: ""
+                viewModel.openImportPrecheck(raw, displayName)
             } catch (e: Exception) {
                 viewModel.showAlert("读取文件失败: ${e.message ?: "未知错误"}", isBottom = true)
             }
@@ -129,6 +132,29 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** 阶段8 导出前指纹重新验证：CryptoObject 解封校验，不改变解锁会话 */
+    private fun requestBiometricReauth() {
+        lifecycleScope.launch {
+            when (val prep = viewModel.prepareBiometricReauth()) {
+                is BiometricReauthPrep.CryptoReady ->
+                    BiometricAuthHelper.authenticateWithCrypto(
+                        activity = this@MainActivity,
+                        cipher = prep.cipher,
+                        title = "导出前重新验证",
+                        subtitle = "验证指纹以导出加密备份",
+                        negativeButtonText = "使用主密码",
+                        onSuccess = { cipher ->
+                            viewModel.completeBiometricReauth(cipher)
+                        },
+                        onError = { code, _ ->
+                            viewModel.onBiometricReauthError(code)
+                        }
+                    )
+                BiometricReauthPrep.Handled -> Unit
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition {
@@ -165,7 +191,9 @@ class MainActivity : FragmentActivity() {
                 appVersion = appVersion,
                 onRequestBiometric = { requestBiometricUnlock() },
                 onRequestEnableBiometric = { requestEnableBiometric() },
+                onRequestBiometricReauth = { requestBiometricReauth() },
                 onRequestCreateExportFile = { suggestedName ->
+                    viewModel.autoLock.isSystemIntentActive = true
                     createBackupLauncher.launch(suggestedName)
                 },
                 onRequestOpenImportFile = {

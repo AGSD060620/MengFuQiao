@@ -1,0 +1,919 @@
+package com.ricardo.mengfuqiao.ui.vault
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
+import com.ricardo.mengfuqiao.data.vault.AssetField
+import com.ricardo.mengfuqiao.data.vault.AssetItem
+import com.ricardo.mengfuqiao.data.vault.AssetLogic
+import com.ricardo.mengfuqiao.data.vault.AssetPayload
+import com.ricardo.mengfuqiao.data.vault.AssetTemplates
+import com.ricardo.mengfuqiao.data.vault.AssetType
+import com.ricardo.mengfuqiao.data.vault.ExpiryStatus
+import com.ricardo.mengfuqiao.data.vault.VaultListLogic
+import com.ricardo.mengfuqiao.ui.components.TopSheet
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 保险库页（阶段5 第二页）：银行卡 / 证件 / 安全笔记 / Wi-Fi / 软件许可证 /
+ * 自定义资产。列表只显示图标+标题+类型+脱敏摘要（解锁后内存生成）；
+ * 敏感字段默认脱敏、点击显示；复制走 60 秒自动清除剪贴板；
+ * 到期提醒为本地计算列表角标，不申请通知权限。
+ */
+
+fun assetTypeIcon(type: AssetType): ImageVector = when (type) {
+    AssetType.BANK_CARD -> Icons.Rounded.CreditCard
+    AssetType.IDENTITY -> Icons.Rounded.Badge
+    AssetType.SECURE_NOTE -> Icons.Rounded.StickyNote2
+    AssetType.WIFI -> Icons.Rounded.Wifi
+    AssetType.LICENSE -> Icons.Rounded.VpnKey
+    AssetType.CUSTOM -> Icons.Rounded.Category
+}
+
+private fun parseColorHex(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }
+        .getOrDefault(Color(0xFF8E8E93))
+
+private sealed interface AssetEditorState {
+    data class New(val type: AssetType) : AssetEditorState
+    data class Edit(val assetId: Long) : AssetEditorState
+}
+
+@Composable
+fun VaultAssetScreen(
+    assets: List<AssetItem>,
+    allowCopy: Boolean,
+    onSaveAsset: (PassNoteDto) -> Unit,
+    onToggleFavorite: (AssetItem) -> Unit,
+    onDeleteAsset: (Long) -> Unit,
+    onCopyField: (AssetItem, String, String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var typeFilter by remember { mutableStateOf<AssetType?>(null) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var detailId by remember { mutableStateOf<Long?>(null) }
+    var showTypePicker by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<AssetEditorState?>(null) }
+
+    val visible = remember(assets, query, typeFilter, favoritesOnly) {
+        AssetLogic.visibleAssets(assets, query, typeFilter, favoritesOnly)
+    }
+    val today = remember { AssetLogic.todayEpochDay() }
+    val detailAsset = detailId?.let { id -> assets.find { it.id == id } }
+
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.linearGradient(
+                listOf(Color(0xFFFFFFFF), Color(0xFFF4F4F4), Color(0xFFEDEDED))
+            )
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索标题、类型或内容") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "搜索") },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "清空搜索")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssetFilterChip("全部", typeFilter == null && !favoritesOnly) {
+                    typeFilter = null; favoritesOnly = false
+                }
+                AssetFilterChip("★ 收藏", favoritesOnly) {
+                    favoritesOnly = !favoritesOnly
+                }
+                AssetType.entries.forEach { type ->
+                    AssetFilterChip(type.label, typeFilter == type) {
+                        typeFilter = if (typeFilter == type) null else type
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            when {
+                assets.isEmpty() -> AssetEmptyState(
+                    title = "保险库还是空的",
+                    hint = "把银行卡、证件、安全笔记、Wi-Fi 密码和软件许可证\n加密存放在这里，只有解锁后才能查看",
+                    actionLabel = "添加第一项资产",
+                    onAction = { showTypePicker = true }
+                )
+                visible.isEmpty() && query.isNotBlank() -> AssetEmptyState(
+                    title = "没有找到「${query.trim()}」",
+                    hint = "换个关键词试试，或清空搜索查看全部",
+                    actionLabel = "清空搜索",
+                    onAction = { query = "" }
+                )
+                visible.isEmpty() -> AssetEmptyState(
+                    title = if (favoritesOnly) "还没有收藏的资产" else "该类型下暂无资产",
+                    hint = "切换筛选，或点右下角 + 添加资产",
+                    actionLabel = "查看全部",
+                    onAction = { typeFilter = null; favoritesOnly = false }
+                )
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(visible, key = { it.id }) { asset ->
+                        AssetCard(
+                            asset = asset,
+                            todayEpochDay = today,
+                            onClick = { detailId = asset.id },
+                            onToggleFavorite = { onToggleFavorite(asset) }
+                        )
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showTypePicker = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "添加资产")
+        }
+    }
+
+    // ---- 类型选择 ----
+    if (showTypePicker) {
+        TopSheet(onDismissRequest = { showTypePicker = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            ) {
+                Text("添加资产", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "所有内容加密存储，解锁后才能查看",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                AssetType.entries.forEach { type ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showTypePicker = false
+                                editor = AssetEditorState.New(type)
+                            }
+                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssetTypeBadge(type, size = 44)
+                        Spacer(Modifier.size(14.dp))
+                        Column {
+                            Text(type.label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                assetTypeHint(type),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // ---- 详情 ----
+    detailAsset?.let { asset ->
+        AssetDetailSheet(
+            asset = asset,
+            todayEpochDay = today,
+            allowCopy = allowCopy,
+            onDismiss = { detailId = null },
+            onToggleFavorite = { onToggleFavorite(asset) },
+            onEdit = {
+                detailId = null
+                editor = AssetEditorState.Edit(asset.id)
+            },
+            onDelete = {
+                detailId = null
+                onDeleteAsset(asset.id)
+            },
+            onCopyField = { label, value -> onCopyField(asset, label, value) }
+        )
+    }
+
+    // ---- 编辑器 ----
+    when (val state = editor) {
+        is AssetEditorState.New -> AssetEditorSheet(
+            type = state.type,
+            existing = null,
+            onDismiss = { editor = null },
+            onSave = { dto ->
+                editor = null
+                onSaveAsset(dto)
+            }
+        )
+        is AssetEditorState.Edit -> {
+            val existing = assets.find { it.id == state.assetId }
+            if (existing != null) {
+                AssetEditorSheet(
+                    type = existing.type,
+                    existing = existing,
+                    onDismiss = { editor = null },
+                    onSave = { dto ->
+                        editor = null
+                        onSaveAsset(dto)
+                    }
+                )
+            }
+        }
+        null -> Unit
+    }
+}
+
+private fun assetTypeHint(type: AssetType): String = when (type) {
+    AssetType.BANK_CARD -> "卡号、有效期、CVV"
+    AssetType.IDENTITY -> "身份证、护照、驾照等"
+    AssetType.SECURE_NOTE -> "任意私密文本"
+    AssetType.WIFI -> "网络名称与密码"
+    AssetType.LICENSE -> "软件激活密钥"
+    AssetType.CUSTOM -> "自定义字段，自由组合"
+}
+
+@Composable
+private fun AssetTypeBadge(type: AssetType, size: Int = 48) {
+    Box(
+        modifier = Modifier.size(size.dp)
+            .clip(CircleShape)
+            .background(parseColorHex(type.colorHex).copy(alpha = 0.15f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            assetTypeIcon(type),
+            contentDescription = type.label,
+            tint = parseColorHex(type.colorHex),
+            modifier = Modifier.size((size * 0.5f).dp)
+        )
+    }
+}
+
+@Composable
+private fun AssetFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else Color.White.copy(alpha = 0.6f)
+            )
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.9f),
+                RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            label,
+            fontSize = 14.sp,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun AssetCard(
+    asset: AssetItem,
+    todayEpochDay: Long,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val expiry = remember(asset, todayEpochDay) {
+        AssetLogic.expiryInfo(asset, todayEpochDay)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f))
+                ),
+                RoundedCornerShape(20.dp)
+            ),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssetTypeBadge(asset.type)
+            Spacer(Modifier.size(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    asset.title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${asset.type.label} · ${AssetLogic.summary(asset)}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                expiry.badgeText?.let { badge ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        badge,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (expiry.status == ExpiryStatus.EXPIRED) {
+                            Color(0xFFD70015)
+                        } else {
+                            Color(0xFFB25000)
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (expiry.status == ExpiryStatus.EXPIRED) {
+                                    Color(0xFFFF3B30).copy(alpha = 0.12f)
+                                } else {
+                                    Color(0xFFFF9500).copy(alpha = 0.15f)
+                                }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    if (asset.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = if (asset.isFavorite) "取消收藏" else "收藏",
+                    tint = if (asset.isFavorite) Color(0xFFFF9500)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssetEmptyState(
+    title: String,
+    hint: String,
+    actionLabel: String?,
+    onAction: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(76.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            hint,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (actionLabel != null) {
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onAction, shape = RoundedCornerShape(16.dp)) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssetDetailSheet(
+    asset: AssetItem,
+    todayEpochDay: Long,
+    allowCopy: Boolean,
+    onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onCopyField: (String, String) -> Unit
+) {
+    var revealedKeys by remember(asset.id) { mutableStateOf<Set<String>>(emptySet()) }
+    val expiry = remember(asset, todayEpochDay) {
+        AssetLogic.expiryInfo(asset, todayEpochDay)
+    }
+    val visibleFields = asset.payload.fields.filter { it.value.isNotBlank() }
+
+    TopSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssetTypeBadge(asset.type, size = 52)
+                Spacer(Modifier.size(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(asset.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        asset.type.label,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (asset.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (asset.isFavorite) "取消收藏" else "收藏",
+                        tint = if (asset.isFavorite) Color(0xFFFF9500)
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            expiry.badgeText?.let { badge ->
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "⚠ $badge",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (expiry.status == ExpiryStatus.EXPIRED) {
+                        Color(0xFFD70015)
+                    } else {
+                        Color(0xFFB25000)
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            if (visibleFields.isEmpty()) {
+                Text(
+                    "暂无字段内容",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            visibleFields.forEach { field ->
+                val revealed = !field.sensitive || field.key in revealedKeys
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Text(
+                        field.label,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = when {
+                                revealed -> field.value
+                                field.key == "cardNumber" ->
+                                    AssetLogic.maskCardNumber(field.value)
+                                else -> AssetLogic.maskValue(field.value)
+                            },
+                            fontSize = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (field.sensitive) {
+                            IconButton(
+                                onClick = {
+                                    revealedKeys = if (field.key in revealedKeys) {
+                                        revealedKeys - field.key
+                                    } else {
+                                        revealedKeys + field.key
+                                    }
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    if (revealed) Icons.Rounded.VisibilityOff
+                                    else Icons.Rounded.Visibility,
+                                    contentDescription = if (revealed) "隐藏" else "显示",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (!field.sensitive || allowCopy) {
+                            IconButton(
+                                onClick = { onCopyField(field.label, field.value) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "复制${field.label}",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (asset.tags.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    asset.tags.joinToString("  ") { "#$it" },
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                buildString {
+                    if (asset.createdAt > 0L) append("创建于 ${formatDate(asset.createdAt)}")
+                    asset.updatedAt?.let {
+                        if (isNotEmpty()) append(" · ")
+                        append("更新于 ${formatDate(it)}")
+                    }
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("编辑")
+                }
+                TextButton(onClick = onDelete, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = Color(0xFFD70015),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text("删除", color = Color(0xFFD70015))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+private fun formatDate(ms: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
+
+@Composable
+private fun AssetEditorSheet(
+    type: AssetType,
+    existing: AssetItem?,
+    onDismiss: () -> Unit,
+    onSave: (PassNoteDto) -> Unit
+) {
+    val editorKey = existing?.id ?: -type.ordinal.toLong() - 1L
+    var title by remember(editorKey) { mutableStateOf(existing?.title ?: "") }
+    var fields by remember(editorKey) {
+        mutableStateOf(
+            when {
+                existing != null ->
+                    AssetTemplates.mergeWithTemplate(type, existing.payload).fields
+                type == AssetType.CUSTOM ->
+                    listOf(AssetField("custom_0", "", "", sensitive = false))
+                else -> AssetTemplates.emptyPayload(type).fields
+            }
+        )
+    }
+    var tagsInput by remember(editorKey) {
+        mutableStateOf(existing?.tags?.joinToString("，") ?: "")
+    }
+    var errorText by remember(editorKey) { mutableStateOf<String?>(null) }
+    var revealedKeys by remember(editorKey) { mutableStateOf<Set<String>>(emptySet()) }
+    val templates = remember(type) { AssetTemplates.of(type).associateBy { it.key } }
+
+    fun updateField(index: Int, transform: (AssetField) -> AssetField) {
+        fields = fields.mapIndexed { i, f -> if (i == index) transform(f) else f }
+    }
+
+    TopSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(max = 680.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssetTypeBadge(type, size = 44)
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    if (existing == null) "添加${type.label}" else "编辑${type.label}",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("标题 *") },
+                placeholder = { Text("如：${titleHint(type)}") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(14.dp))
+
+            fields.forEachIndexed { index, field ->
+                val tpl = templates[field.key]
+                if (type == AssetType.CUSTOM) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = field.label,
+                            onValueChange = { v -> updateField(index) { it.copy(label = v) } },
+                            label = { Text("字段名") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(0.4f)
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        OutlinedTextField(
+                            value = field.value,
+                            onValueChange = { v -> updateField(index) { it.copy(value = v) } },
+                            label = { Text("内容") },
+                            singleLine = false,
+                            visualTransformation = if (
+                                field.sensitive && field.key !in revealedKeys
+                            ) {
+                                PasswordVisualTransformation()
+                            } else {
+                                VisualTransformation.None
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(0.6f)
+                        )
+                        IconButton(
+                            onClick = { fields = fields.filterIndexed { i, _ -> i != index } },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "删除字段",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "敏感字段（默认脱敏）",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = field.sensitive,
+                            onCheckedChange = { v ->
+                                updateField(index) { it.copy(sensitive = v) }
+                            }
+                        )
+                    }
+                } else {
+                    val revealed = field.key in revealedKeys
+                    OutlinedTextField(
+                        value = field.value,
+                        onValueChange = { v -> updateField(index) { it.copy(value = v) } },
+                        label = {
+                            Text(field.label + if (tpl?.required == true) " *" else "")
+                        },
+                        placeholder = {
+                            tpl?.hint?.takeIf { it.isNotEmpty() }?.let { Text(it) }
+                        },
+                        singleLine = tpl?.multiline != true,
+                        minLines = if (tpl?.multiline == true) 4 else 1,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = when (field.key) {
+                                "cardNumber", "cvv", "pin" -> KeyboardType.Number
+                                else -> KeyboardType.Text
+                            }
+                        ),
+                        visualTransformation = if (field.sensitive && !revealed) {
+                            PasswordVisualTransformation()
+                        } else {
+                            VisualTransformation.None
+                        },
+                        trailingIcon = {
+                            if (field.sensitive) {
+                                IconButton(
+                                    onClick = {
+                                        revealedKeys = if (revealed) {
+                                            revealedKeys - field.key
+                                        } else {
+                                            revealedKeys + field.key
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        if (revealed) Icons.Rounded.VisibilityOff
+                                        else Icons.Rounded.Visibility,
+                                        contentDescription = if (revealed) "隐藏" else "显示"
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+
+            if (type == AssetType.CUSTOM) {
+                TextButton(
+                    onClick = {
+                        fields = fields + AssetField(
+                            key = "custom_${System.currentTimeMillis()}",
+                            label = "",
+                            value = "",
+                            sensitive = false
+                        )
+                    }
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("添加字段")
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            OutlinedTextField(
+                value = tagsInput,
+                onValueChange = { tagsInput = it },
+                label = { Text("标签（逗号分隔，可选）") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            errorText?.let { error ->
+                Spacer(Modifier.height(12.dp))
+                Text(error, fontSize = 14.sp, color = Color(0xFFD70015))
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("取消")
+                }
+                Button(
+                    onClick = {
+                        val payload = AssetPayload(fields)
+                        val errors = AssetLogic.validate(type, title, payload)
+                        if (errors.isNotEmpty()) {
+                            errorText = errors.joinToString("\n")
+                            return@Button
+                        }
+                        val now = System.currentTimeMillis()
+                        val asset = AssetItem(
+                            id = existing?.id ?: now,
+                            type = type,
+                            title = title.trim(),
+                            payload = AssetLogic.cleanedPayload(type, payload),
+                            isFavorite = existing?.isFavorite ?: false,
+                            tags = VaultListLogic.parseTagsInput(tagsInput),
+                            createdAt = existing?.createdAt ?: now,
+                            updatedAt = now,
+                            lastUsedAt = existing?.lastUsedAt ?: 0L,
+                            schemaVersion = existing?.schemaVersion ?: 1
+                        )
+                        onSave(AssetLogic.toDto(asset))
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("确认保存")
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+private fun titleHint(type: AssetType): String = when (type) {
+    AssetType.BANK_CARD -> "招商银行储蓄卡"
+    AssetType.IDENTITY -> "我的身份证"
+    AssetType.SECURE_NOTE -> "重要备忘"
+    AssetType.WIFI -> "家里 Wi-Fi"
+    AssetType.LICENSE -> "Office 许可证"
+    AssetType.CUSTOM -> "我的资产"
+}

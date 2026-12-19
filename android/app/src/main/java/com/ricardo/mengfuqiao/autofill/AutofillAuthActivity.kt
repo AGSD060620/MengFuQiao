@@ -37,6 +37,9 @@ import com.ricardo.mengfuqiao.core.security.BiometricUnlockPolicy
 import com.ricardo.mengfuqiao.core.security.AutofillAuthFallback
 import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
+import com.ricardo.mengfuqiao.data.vault.PasswordHistoryLogic
+import java.security.SecureRandom
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.data.vault.VibrantColors
 import com.ricardo.mengfuqiao.ui.auth.MasterPasswordDialog
@@ -529,6 +532,14 @@ class AutofillAuthActivity : FragmentActivity() {
         when (val decision = AutofillResolutionPolicy.decide(matches, suggestions, isInsecureHttp)) {
             is AutofillResolutionMode.DirectFill -> {
                 val matchedNote = decision.match.note
+                // 阶段7：记录关联最近匹配与条目最近使用（失败不阻断填充）
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        recordAssociationMatch(decision.match, dek)
+                        app.database.vaultDao()
+                            .setEntryLastUsedAt(matchedNote.id, System.currentTimeMillis())
+                    }
+                }
                 val dataset = AutofillPresentationFactory.buildFillDataset(this, activeForm, matchedNote)
                 if (dataset != null) {
                     RecentAutofillFillTracker.recordFill(
@@ -624,6 +635,19 @@ class AutofillAuthActivity : FragmentActivity() {
                             VaultCryptoMapper.toEntity(noteToSave, dek, now, existing = existingEntry)
                         )
                     )
+                    // 阶段6：自动填充更新密码时旧密码加密留存进密码历史
+                    if (decision is AutofillSaveDecision.UpdateExisting &&
+                        PasswordHistoryLogic.shouldArchive(
+                            decision.existingNote.password, passwordStr
+                        )
+                    ) {
+                        archivePasswordHistory(
+                            dek = dek,
+                            itemId = noteToSave.id,
+                            oldPassword = decision.existingNote.password.orEmpty(),
+                            nowMs = now
+                        )
+                    }
                     for (uri in noteToSave.uris) {
                         val (normalized, uriType) = UriNormalizer.normalizeAnyUri(uri) ?: continue
                         val uriEntity = VaultCryptoMapper.toUriEntity(
@@ -670,8 +694,14 @@ class AutofillAuthActivity : FragmentActivity() {
                 persistAutoLearnedUri(note.id, target)
             }
             // 阶段4：自动填充成功选用记为最近使用（失败不阻断填充）
+            // 阶段7：若为已关联命中，同步更新关联最近匹配时间
             runCatching {
                 withContext(Dispatchers.IO) {
+                    val dek = sessionDek
+                    val match = trustedMatches.find { it.note.id == note.id }
+                    if (dek != null && match != null) {
+                        recordAssociationMatch(match, dek)
+                    }
                     app.database.vaultDao()
                         .setEntryLastUsedAt(note.id, System.currentTimeMillis())
                 }
@@ -690,6 +720,49 @@ class AutofillAuthActivity : FragmentActivity() {
                 setResult(Activity.RESULT_CANCELED)
             }
             finish()
+        }
+    }
+
+    /** 阶段7：更新关联行最近匹配时间（盲索引定位，不解密其他行） */
+    private suspend fun recordAssociationMatch(match: AutofillMatchResult, dek: ByteArray) {
+        val normalized = UriNormalizer.normalizeAnyUri(match.matchedUri)?.first
+            ?: return
+        val hash = VaultCryptoMapper.computeUriHash(dek, normalized)
+        val row = app.database.vaultEntryUriDao()
+            .findByEntryAndHash(match.note.id, hash) ?: return
+        app.database.vaultEntryUriDao()
+            .updateLastMatchedAt(row.uriId, System.currentTimeMillis())
+    }
+
+    /** 阶段6：旧密码加密留存（随机行 id 绑 AAD，超上限清理最旧） */
+    private suspend fun archivePasswordHistory(
+        dek: ByteArray,
+        itemId: Long,
+        oldPassword: String,
+        nowMs: Long
+    ) {
+        var inserted = false
+        repeat(3) {
+            if (inserted) return@repeat
+            val candidate = SecureRandom().nextLong() and Long.MAX_VALUE
+            if (candidate == 0L) return@repeat
+            inserted = runCatching {
+                app.database.vaultDao().insertPasswordHistory(
+                    PasswordHistoryEntity(
+                        id = candidate,
+                        itemId = itemId,
+                        passwordEnc = VaultCryptoMapper.encryptPasswordHistory(
+                            dek, candidate, itemId, oldPassword
+                        ),
+                        changedAt = nowMs
+                    )
+                )
+            }.isSuccess
+        }
+        if (!inserted) return
+        val rows = app.database.vaultDao().getPasswordHistoryForEntry(itemId)
+        for (row in rows.drop(PasswordHistoryLogic.MAX_ENTRIES)) {
+            app.database.vaultDao().deletePasswordHistoryById(row.id)
         }
     }
 

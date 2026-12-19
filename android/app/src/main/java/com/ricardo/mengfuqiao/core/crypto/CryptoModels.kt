@@ -46,7 +46,17 @@ data class PassNoteDto(
     /** 标签明文仅存在于解锁态内存与加密备份内；落盘为 tags.nameEnc 密文 */
     val tags: List<String> = emptyList(),
     /** 多账号分组标识（vault_entries.groupId，可空；同标题亦可分组展示） */
-    val groupId: String? = null
+    val groupId: String? = null,
+    // ---- 阶段5 扩展数字资产（旧备份无此字段时取默认值，兼容导入）----
+    /** 条目类型：login 或 bank_card/identity/secure_note/wifi/license/custom */
+    val itemType: String = "login",
+    /**
+     * 非 login 类型的整包字段 JSON 明文。仅存在于解锁态内存与加密备份容器内；
+     * 落盘时由 VaultCryptoMapper 加密进 vault_entries.payloadEnc（AAD 绑定）。
+     */
+    val payloadJson: String? = null,
+    /** payload 结构版本（vault_entries.schemaVersion） */
+    val schemaVersion: Int = 1
 )
 
 @Serializable

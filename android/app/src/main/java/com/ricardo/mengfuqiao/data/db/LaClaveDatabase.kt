@@ -16,6 +16,7 @@ import com.ricardo.mengfuqiao.data.db.entities.PasskeyCredentialEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.SecurityEventEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
 
 @Database(
@@ -27,9 +28,10 @@ import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
         VaultMetaEntity::class,
         TagEntity::class,
         EntryTagEntity::class,
-        PasswordHistoryEntity::class
+        PasswordHistoryEntity::class,
+        SecurityEventEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class LaClaveDatabase : RoomDatabase() {
@@ -153,6 +155,26 @@ abstract class LaClaveDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6（阶段9）：纯 SQL 新增 security_events 表（安全事件，只记事件
+         * 不记秘密），不解密、不触碰任何既有表与 *Enc 列。
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `security_events` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`detail` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_security_events_createdAt` " +
+                        "ON `security_events` (`createdAt`)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: LaClaveDatabase? = null
 
@@ -165,7 +187,10 @@ abstract class LaClaveDatabase : RoomDatabase() {
                         context.applicationContext,
                         LaClaveDatabase::class.java,
                         DB_NAME
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+                    ).addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                        MIGRATION_4_5, MIGRATION_5_6
+                    ).build()
                 }.also { instance = it }
             }
         }

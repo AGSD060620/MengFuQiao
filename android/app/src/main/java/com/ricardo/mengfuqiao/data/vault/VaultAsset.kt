@@ -185,8 +185,9 @@ object AssetLogic {
     fun assetsOf(notes: List<PassNoteDto>): List<AssetItem> =
         notes.mapNotNull { fromDto(it) }
 
+    /** 密码页只显示 login；资产与动态密钥（totp，阶段6）各有独立列表，不混杂 */
     fun loginNotesOf(notes: List<PassNoteDto>): List<PassNoteDto> =
-        notes.filter { !AssetType.isAssetType(it.itemType) }
+        notes.filter { it.itemType == LOGIN_ITEM_TYPE }
 
     fun toDto(asset: AssetItem): PassNoteDto = PassNoteDto(
         id = asset.id,

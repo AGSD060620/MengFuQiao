@@ -99,4 +99,46 @@ class VaultMigrationInstrumentedTest {
         raw.close()
         file.delete()
     }
+
+    @Test
+    fun migrate4to5_createsPasswordHistoryAndPreservesEntries() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "migration-test-v5.db")
+        file.delete()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        raw.execSQL(
+            "CREATE TABLE vault_entries (id INTEGER NOT NULL, categoryName TEXT NOT NULL, " +
+                "titleEnc TEXT NOT NULL, PRIMARY KEY(id))"
+        )
+        raw.execSQL("INSERT INTO vault_entries VALUES (1, '社交', 'v2:iv:ct')")
+        raw.version = 4
+
+        LaClaveDatabase.MIGRATION_4_5.migrate(FrameworkSQLiteDatabase(raw))
+
+        raw.rawQuery("SELECT titleEnc FROM vault_entries WHERE id=1", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("v2:iv:ct", c.getString(0))
+        }
+        raw.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='password_history'",
+            null
+        ).use { c -> assertTrue(c.moveToFirst()) }
+        // 历史可写且外键级联结构存在
+        raw.execSQL("PRAGMA foreign_keys=ON")
+        raw.execSQL(
+            "INSERT INTO password_history (itemId, passwordEnc, changedAt) " +
+                "VALUES (1, 'v2:a:b', 1000)"
+        )
+        raw.rawQuery("SELECT COUNT(*) FROM password_history", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        raw.execSQL("DELETE FROM vault_entries WHERE id=1")
+        raw.rawQuery("SELECT COUNT(*) FROM password_history", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        raw.close()
+        file.delete()
+    }
 }

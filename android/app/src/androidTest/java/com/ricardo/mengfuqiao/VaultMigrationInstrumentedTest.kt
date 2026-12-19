@@ -183,6 +183,37 @@ class VaultMigrationInstrumentedTest {
         file.delete()
     }
 
+    @Test
+    fun migrate6to7_dropsPasskeyDeadTableAndPreservesEntries() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "migration-test-v7.db")
+        file.delete()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        raw.execSQL(
+            "CREATE TABLE vault_entries (id INTEGER NOT NULL, categoryName TEXT NOT NULL, " +
+                "titleEnc TEXT NOT NULL, PRIMARY KEY(id))"
+        )
+        raw.execSQL(
+            "CREATE TABLE passkey_credentials (credentialId TEXT NOT NULL, " +
+                "entryId INTEGER, rpId TEXT NOT NULL, PRIMARY KEY(credentialId))"
+        )
+        raw.execSQL("INSERT INTO vault_entries VALUES (1, '社交', 'v2:iv:ct')")
+        raw.version = 6
+
+        LaClaveDatabase.MIGRATION_6_7.migrate(FrameworkSQLiteDatabase(raw))
+
+        raw.rawQuery("SELECT titleEnc FROM vault_entries WHERE id=1", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("v2:iv:ct", c.getString(0))
+        }
+        raw.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='passkey_credentials'",
+            null
+        ).use { c -> assertTrue(!c.moveToFirst()) }
+        raw.close()
+        file.delete()
+    }
+
     /**
      * 阶段8 原子恢复真机验证：完全替换成功切换；结构非法的恢复被拒绝
      * 且现有保险库原样保留（事务回滚/写前校验）。

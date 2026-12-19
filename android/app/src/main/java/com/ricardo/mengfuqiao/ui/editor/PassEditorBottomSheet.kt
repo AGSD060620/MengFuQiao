@@ -362,11 +362,11 @@ fun PassEditorDrawer(
 
         val drawerShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
         val inputBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-        val pmBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F7)
-        val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
-        val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFF0F0F0)
-        val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
-        val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
+        val pmBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF4F4F4)
+        val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
+        val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+        val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+        val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
         val showDrawerContent = isOpen || isGestureDragging || (isProgrammaticTransition && offsetY.value > collapsedOffsetPx + 4f)
         val openProgress = ((offsetY.value - collapsedOffsetPx) / (openTopPx - collapsedOffsetPx).coerceAtLeast(1f))
@@ -480,14 +480,14 @@ fun PassEditorDrawer(
                             modifier = Modifier
                                 .size(width = 50.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF8E8E93).copy(alpha = 0.8f))
+                                .background(Color(0xFF5D5D5D).copy(alpha = 0.8f))
                         )
                         Spacer(modifier = Modifier.height(5.dp))
                         Box(
                             modifier = Modifier
                                 .size(width = 35.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF8E8E93).copy(alpha = 0.5f))
+                                .background(Color(0xFF5D5D5D).copy(alpha = 0.5f))
                         )
                     }
 
@@ -552,7 +552,7 @@ fun PassEditorDrawer(
                                 val targetBadgeBg = when {
                                     isAutofillConfigured -> activeAccent.copy(alpha = if (isDark) 0.18f else 0.14f)
                                     isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    else -> Color(0xFFF5F5F7)
+                                    else -> Color(0xFFF4F4F4)
                                 }
                                 val targetBadgeFg = if (isAutofillConfigured) activeAccent else mutedColor
                                 val badgeBg by animateColorAsState(
@@ -776,7 +776,7 @@ fun PassEditorDrawer(
                                             val shadowPadBottom = 22.dp
                                             val popupOffsetX = with(density) { (-shadowPadX).roundToPx() }
                                             val popupOffsetY = with(density) { (syncedFieldHeightDp + 8.dp - shadowPadTop).roundToPx() }
-                                            val dropDividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
+                                            val dropDividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
                                             Popup(
                                                 alignment = Alignment.TopStart,
                                                 offset = IntOffset(popupOffsetX, popupOffsetY),

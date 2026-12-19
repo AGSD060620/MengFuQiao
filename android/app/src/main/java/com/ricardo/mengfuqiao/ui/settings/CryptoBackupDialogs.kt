@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import com.ricardo.mengfuqiao.ui.components.LaClaveInputBox
 import com.ricardo.mengfuqiao.ui.components.LaClaveModalContainer
 import com.ricardo.mengfuqiao.ui.components.jellyClickable
+import com.ricardo.mengfuqiao.data.backup.BackupCryptoService
+import com.ricardo.mengfuqiao.data.backup.RestoreMode
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogMode
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogState
 import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
@@ -74,7 +76,13 @@ fun CryptoBackupDialogs(
     onSmartConvertParse: (String) -> Unit,
     onSmartConvertBack: () -> Unit,
     onSmartConvertCommit: () -> Unit,
-    onShowAlert: (String) -> Unit
+    onShowAlert: (String) -> Unit,
+    // 阶段8 导出前重新验证 / 恢复模式
+    masterPasswordSet: Boolean = true,
+    biometricEnabled: Boolean = false,
+    onReauthMasterConfirm: (String) -> Unit = {},
+    onReauthBiometric: () -> Unit = {},
+    onRestoreModeChange: (RestoreMode) -> Unit = {}
 ) {
     var latchedState by remember { mutableStateOf(state) }
     if (state.isOpen) {
@@ -96,7 +104,9 @@ fun CryptoBackupDialogs(
         CryptoDialogMode.SMART_CONVERT -> 0.10f
         CryptoDialogMode.SMART_CONVERT_CONFIRM -> 0.20f
         CryptoDialogMode.SMART_IMPORT -> 0.25f
-        CryptoDialogMode.EXPORT, CryptoDialogMode.IMPORT -> 0.22f
+        CryptoDialogMode.EXPORT_REAUTH -> 0.20f
+        CryptoDialogMode.EXPORT -> 0.18f
+        CryptoDialogMode.IMPORT -> 0.08f
     }
 
     LaClaveModalContainer(
@@ -261,7 +271,363 @@ fun CryptoBackupDialogs(
                 }
             }
 
-            CryptoDialogMode.EXPORT, CryptoDialogMode.IMPORT -> {
+            CryptoDialogMode.EXPORT_REAUTH -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EnhancedEncryption,
+                            contentDescription = null,
+                            tint = adaptAccentColor(Color(0xFF007AFF), isDark),
+                            modifier = Modifier.size(dimens.iconXl)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "导出前重新验证",
+                            fontSize = dimens.textXl,
+                            fontWeight = LaClaveBoldWeight, color = primaryText
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "为防止他人趁解锁状态导出备份，请重新验证主密码或指纹",
+                            fontSize = dimens.textSm, color = mutedText,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    if (!masterPasswordSet && !biometricEnabled) {
+                        Text(
+                            "尚未设置主密码，请先在设置中设置主密码后再导出备份",
+                            fontSize = dimens.textSm, color = warnTint,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                        )
+                        ModalActionButton(
+                            "关闭", cancelBg, primaryText,
+                            Modifier.fillMaxWidth(), enabled = state.isOpen,
+                            onClick = onDismiss
+                        )
+                    } else {
+                        if (masterPasswordSet) {
+                            LaClaveInputBox(
+                                value = pwdInput,
+                                onValueChange = { pwdInput = it },
+                                placeholder = "输入主密码...",
+                                isDark = isDark,
+                                enabled = state.isOpen && !displayState.isProcessing,
+                                isError = displayState.reauthError != null,
+                                autoFocus = state.isOpen,
+                                minHeight = 54.dp,
+                                cornerRadius = 16.dp,
+                                fontSize = dimens.textLg,
+                                visualTransformation =
+                                    if (showPwd) VisualTransformation.None
+                                    else PasswordVisualTransformation(),
+                                trailingReservedPadding = 36.dp,
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = if (showPwd) {
+                                            Icons.Rounded.VisibilityOff
+                                        } else {
+                                            Icons.Rounded.Visibility
+                                        },
+                                        contentDescription = null,
+                                        tint = mutedText,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .padding(end = 15.dp)
+                                            .size(dimens.iconBase)
+                                            .jellyClickable { showPwd = !showPwd }
+                                    )
+                                }
+                            )
+                            if (displayState.reauthError != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = displayState.reauthError,
+                                    fontSize = dimens.textXs,
+                                    color = if (isDark) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        Color(0xFFFF3B30)
+                                    },
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(15.dp))
+                        }
+                        if (biometricEnabled) {
+                            ModalActionButton(
+                                "使用指纹验证", cancelBg, primaryText,
+                                Modifier.fillMaxWidth(),
+                                enabled = state.isOpen && !displayState.isProcessing,
+                                onClick = onReauthBiometric
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(15.dp)
+                        ) {
+                            ModalActionButton(
+                                "取消", cancelBg, primaryText, Modifier.weight(1f),
+                                enabled = state.isOpen && !displayState.isProcessing,
+                                onClick = onDismiss
+                            )
+                            if (masterPasswordSet) {
+                                ModalActionButton(
+                                    label = if (displayState.isProcessing) {
+                                        "验证中..."
+                                    } else {
+                                        "验证并继续"
+                                    },
+                                    bgColor = adaptAccentColor(
+                                        Color(0xFF007AFF), isDark
+                                    ),
+                                    textColor = onAccent,
+                                    modifier = Modifier.weight(1f),
+                                    enabled = state.isOpen &&
+                                        !displayState.isProcessing
+                                ) {
+                                    if (pwdInput.isEmpty()) {
+                                        onShowAlert("主密码不能为空")
+                                    } else {
+                                        onReauthMasterConfirm(pwdInput)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            CryptoDialogMode.IMPORT -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val info = displayState.precheckInfo
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = importTint,
+                            modifier = Modifier.size(dimens.iconXl)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "恢复预检",
+                            fontSize = dimens.textXl,
+                            fontWeight = LaClaveBoldWeight, color = primaryText
+                        )
+                        if (displayState.importFileName.isNotBlank()) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                displayState.importFileName,
+                                fontSize = dimens.textSm, color = mutedText,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    if (displayState.precheckError != null || info == null) {
+                        Text(
+                            text = displayState.precheckError ?: "备份文件无法识别",
+                            fontSize = dimens.textSm,
+                            color = if (isDark) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                Color(0xFFFF3B30)
+                            },
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        )
+                        Text(
+                            "预检未通过，已拒绝恢复，现有保险库未受影响。",
+                            fontSize = dimens.textSm, color = mutedText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                        )
+                        ModalActionButton(
+                            "关闭", cancelBg, primaryText,
+                            Modifier.fillMaxWidth(), enabled = state.isOpen,
+                            onClick = onDismiss
+                        )
+                    } else {
+                        val createdText = info.createdAt?.let { ts ->
+                            java.text.SimpleDateFormat(
+                                "yyyy-MM-dd HH:mm", java.util.Locale.CHINA
+                            ).format(java.util.Date(ts))
+                        } ?: "未知（旧格式）"
+                        val countText = if (info.itemCount != null) {
+                            "共 ${info.itemCount} 条（账号 ${info.loginCount ?: 0} · " +
+                                "资产 ${info.assetCount ?: 0} · " +
+                                "动态密钥 ${info.totpCount ?: 0}）"
+                        } else {
+                            "未知，解密后确认（旧格式无条目数预览）"
+                        }
+                        val integrityText = when (info.checksumValid) {
+                            true -> "校验和通过"
+                            false -> "校验和不匹配"
+                            null -> "旧格式无校验和，解密时认证"
+                        }
+                        listOf(
+                            "备份版本" to "v${info.version}",
+                            "加密方式" to info.kdfSummary,
+                            "创建时间" to createdText,
+                            "条目预览" to countText,
+                            "完整性" to integrityText
+                        ).forEach { (label, value) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    label, fontSize = dimens.textSm, color = mutedText
+                                )
+                                Text(
+                                    value, fontSize = dimens.textSm,
+                                    fontWeight = LaClaveBoldWeight,
+                                    color = primaryText,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.padding(start = 16.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val mergeSelected =
+                                displayState.restoreMode == RestoreMode.MERGE
+                            ModalActionButton(
+                                "合并恢复",
+                                if (mergeSelected) importTint else cancelBg,
+                                if (mergeSelected) onAccent else primaryText,
+                                Modifier.weight(1f),
+                                enabled = state.isOpen && !displayState.isProcessing
+                            ) { onRestoreModeChange(RestoreMode.MERGE) }
+                            ModalActionButton(
+                                "完全替换",
+                                if (!mergeSelected) {
+                                    adaptAccentColor(Color(0xFFFF3B30), isDark)
+                                } else {
+                                    cancelBg
+                                },
+                                if (!mergeSelected) onAccent else primaryText,
+                                Modifier.weight(1f),
+                                enabled = state.isOpen && !displayState.isProcessing
+                            ) { onRestoreModeChange(RestoreMode.REPLACE) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (displayState.restoreMode == RestoreMode.MERGE) {
+                                "合并恢复：备份条目并入现有保险库，本地独有条目保留；" +
+                                    "恢复在单一事务内完成，失败不覆盖现有数据。"
+                            } else {
+                                "完全替换：保险库将以备份为准，本地独有条目将被删除；" +
+                                    "恢复在单一事务内完成，失败不覆盖现有数据。"
+                            },
+                            fontSize = dimens.textXs,
+                            color = if (displayState.restoreMode == RestoreMode.REPLACE) {
+                                warnTint
+                            } else {
+                                mutedText
+                            }
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        LaClaveInputBox(
+                            value = pwdInput,
+                            onValueChange = { pwdInput = it },
+                            placeholder = "输入备份密码...",
+                            isDark = isDark,
+                            enabled = state.isOpen && !displayState.isProcessing,
+                            autoFocus = state.isOpen,
+                            minHeight = 54.dp,
+                            cornerRadius = 16.dp,
+                            fontSize = dimens.textLg,
+                            visualTransformation =
+                                if (showPwd) VisualTransformation.None
+                                else PasswordVisualTransformation(),
+                            trailingReservedPadding = 36.dp,
+                            trailingContent = {
+                                Icon(
+                                    imageVector = if (showPwd) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = null,
+                                    tint = mutedText,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 15.dp)
+                                        .size(dimens.iconBase)
+                                        .jellyClickable { showPwd = !showPwd }
+                                )
+                            }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            BackupCryptoService.LOST_PASSWORD_HINT,
+                            fontSize = dimens.textXs, color = warnTint
+                        )
+                        if (displayState.isProcessing) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp), strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "正在解密并原子恢复...",
+                                    fontSize = dimens.textSm, color = mutedText
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(15.dp)
+                        ) {
+                            ModalActionButton(
+                                "取消", cancelBg, primaryText, Modifier.weight(1f),
+                                enabled = state.isOpen && !displayState.isProcessing,
+                                onClick = onDismiss
+                            )
+                            ModalActionButton(
+                                label = if (displayState.isProcessing) {
+                                    "恢复中..."
+                                } else {
+                                    "解密并恢复"
+                                },
+                                bgColor = if (displayState.isProcessing) {
+                                    cancelBg
+                                } else {
+                                    importTint
+                                },
+                                textColor = if (displayState.isProcessing) {
+                                    mutedText
+                                } else {
+                                    onAccent
+                                },
+                                modifier = Modifier.weight(1f),
+                                enabled = state.isOpen && !displayState.isProcessing
+                            ) {
+                                if (pwdInput.isBlank()) {
+                                    onShowAlert("备份密码不能为空")
+                                } else {
+                                    onImportConfirm(pwdInput)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            CryptoDialogMode.EXPORT -> {
                 Column(modifier = Modifier.fillMaxWidth()) {
                 val isExport = mode == CryptoDialogMode.EXPORT
                 val accentColor = adaptAccentColor(if (isExport) Color(0xFF007AFF) else Color(0xFFAF52DE), isDark)
@@ -280,13 +646,13 @@ fun CryptoBackupDialogs(
                     Spacer(Modifier.height(10.dp))
                     Text(if (isExport) "安全加密导出" else "解密恢复", fontSize = dimens.textXl, fontWeight = LaClaveBoldWeight, color = primaryText)
                     Spacer(Modifier.height(5.dp))
-                    Text(if (isExport) "设置导出密钥" else "请输入此文件的解密密钥", fontSize = dimens.textSm, color = mutedText)
+                    Text("设置独立备份密码（不同于主密码）· Argon2id 加密", fontSize = dimens.textSm, color = mutedText, textAlign = TextAlign.Center)
                 }
 
                 LaClaveInputBox(
                     value = pwdInput,
                     onValueChange = { pwdInput = it },
-                    placeholder = if (isExport) "设置导出密钥..." else "输入密钥...",
+                    placeholder = "设置备份密码...",
                     isDark = isDark,
                     enabled = state.isOpen && !displayState.isProcessing,
                     autoFocus = state.isOpen,
@@ -314,7 +680,7 @@ fun CryptoBackupDialogs(
                     LaClaveInputBox(
                         value = pwdConfirm,
                         onValueChange = { pwdConfirm = it },
-                        placeholder = "再次确认密钥...",
+                        placeholder = "再次确认备份密码...",
                         isDark = isDark,
                         enabled = state.isOpen && !displayState.isProcessing,
                         isError = mismatch,
@@ -339,7 +705,7 @@ fun CryptoBackupDialogs(
                     if (mismatch) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "两次输入的密钥不一致",
+                            text = "两次输入的备份密码不一致",
                             fontSize = dimens.textXs,
                             color = if (isDark) MaterialTheme.colorScheme.error else Color(0xFFFF3B30),
                             modifier = Modifier.padding(start = 4.dp)
@@ -347,6 +713,13 @@ fun CryptoBackupDialogs(
                     }
                 }
 
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    BackupCryptoService.LOST_PASSWORD_HINT +
+                        "下一步将由你选择保存位置，请确认位置确实为本地存储；" +
+                        "本应用不做自动云备份。",
+                    fontSize = dimens.textXs, color = warnTint
+                )
                 if (displayState.isProcessing) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,18 +733,18 @@ fun CryptoBackupDialogs(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp)) {
                     ModalActionButton("取消", cancelBg, primaryText, Modifier.weight(1f), enabled = state.isOpen && !displayState.isProcessing, onClick = onDismiss)
                     ModalActionButton(
-                        label = if (displayState.isProcessing) "处理中..." else if (isExport) "打包" else "解密",
+                        label = if (displayState.isProcessing) "加密中..." else "选择位置并导出",
                         bgColor = if (mismatch || displayState.isProcessing) cancelBg else accentColor,
                         textColor = if (mismatch || displayState.isProcessing) mutedText else onAccent,
                         modifier = Modifier.weight(1f),
                         enabled = state.isOpen && !displayState.isProcessing && !mismatch
                     ) {
                         if (pwdInput.isBlank()) {
-                            onShowAlert("密钥不能为空")
+                            onShowAlert("备份密码不能为空")
                             return@ModalActionButton
                         }
                         if (isExport) {
-                            if (pwdInput != pwdConfirm) onShowAlert("两次输入的导出密钥不一致")
+                            if (pwdInput != pwdConfirm) onShowAlert("两次输入的备份密码不一致")
                             else onExportConfirm(pwdInput)
                         } else {
                             onImportConfirm(pwdInput)

@@ -25,15 +25,12 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,12 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jc.laclave.core.crypto.PassNoteDto
+import com.jc.laclave.ui.components.TopSheet
 
 /**
  * 密码页：卡片只显示图标 + 标签（公司/应用名），不显示账号密码；
  * 点击卡片才在详情里显示账号和密码。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PasswordListScreen(
     notes: List<PassNoteDto>,
@@ -148,7 +145,7 @@ fun PasswordListScreen(
 
     detailNote?.let { note ->
         val passwordVisible = note.id in visiblePasswordIds
-        ModalBottomSheet(onDismissRequest = { detailNote = null }) {
+        TopSheet(onDismissRequest = { detailNote = null }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
             ) {
@@ -214,10 +211,10 @@ fun PasswordListScreen(
     }
 
     if (showBrandPicker) {
-        AlertDialog(
-            onDismissRequest = { showBrandPicker = false },
-            title = { Text("选择应用或公司") },
-            text = {
+        TopSheet(onDismissRequest = { showBrandPicker = false }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("选择应用或公司", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -244,16 +241,17 @@ fun PasswordListScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBrandPicker = false
-                    onAddWithBrand(null)
-                }) { Text("自定义添加") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBrandPicker = false }) { Text("取消") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { showBrandPicker = false }) { Text("取消") }
+                    TextButton(onClick = {
+                        showBrandPicker = false
+                        onAddWithBrand(null)
+                    }) { Text("自定义添加") }
+                }
             }
-        )
+        }
     }
 }

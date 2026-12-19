@@ -277,7 +277,7 @@ fun PassEditorDrawer(
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
         }
         val collapsedVisiblePx = handleHeightPx + navBarBottomPx.coerceAtMost(with(density) { 20.dp.toPx() })
-        val collapsedOffsetPx = (fullHeightPx - collapsedVisiblePx).coerceAtLeast(openTopPx)
+        val collapsedOffsetPx = -fullHeightPx
         val measuredSunkOffsetPx = if (titleRowBottomInDrawerPx > 0f) {
             (fullHeightPx - titleRowBottomInDrawerPx - navBarBottomPx - with(density) { 10.dp.toPx() })
                 .coerceIn(fullHeightPx * 0.35f, fullHeightPx * 0.80f)
@@ -290,7 +290,7 @@ fun PassEditorDrawer(
                 (magneticTopDrawerBottomPx + with(density) { 14.dp.toPx() } - containerTopInRootPx)
                     .coerceIn(openTopPx, measuredSunkOffsetPx)
             isOpen -> openTopPx
-            isSearchDrawerHidden -> fullHeightPx + handleHeightPx
+            isSearchDrawerHidden -> collapsedOffsetPx
             else -> collapsedOffsetPx
         }
 
@@ -338,7 +338,7 @@ fun PassEditorDrawer(
             }
         }
 
-        val drawerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val drawerShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
         val inputBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
         val pmBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF5F5F7)
         val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF5F5F7)
@@ -346,8 +346,8 @@ fun PassEditorDrawer(
         val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5EA)
         val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
-        val showDrawerContent = isOpen || isGestureDragging || (isProgrammaticTransition && offsetY.value < collapsedOffsetPx - 4f)
-        val openProgress = ((collapsedOffsetPx - offsetY.value) / (collapsedOffsetPx - openTopPx).coerceAtLeast(1f))
+        val showDrawerContent = isOpen || isGestureDragging || (isProgrammaticTransition && offsetY.value > collapsedOffsetPx + 4f)
+        val openProgress = ((offsetY.value - collapsedOffsetPx) / (openTopPx - collapsedOffsetPx).coerceAtLeast(1f))
             .coerceIn(0f, 1f)
         val drawerContentAlpha = if (openProgress >= 0.5f) {
             1f
@@ -391,13 +391,13 @@ fun PassEditorDrawer(
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     rawDragY += dragAmount
                                     val clamped = when {
-                                        rawDragY < openTopPx -> {
-                                            val excess = openTopPx - rawDragY
-                                            openTopPx - maxOverscrollPx * (1f - 1f / (1f + excess / maxOverscrollPx))
+                                        rawDragY > openTopPx -> {
+                                            val excess = rawDragY - openTopPx
+                                            openTopPx + maxOverscrollPx * (1f - 1f / (1f + excess / maxOverscrollPx))
                                         }
-                                        rawDragY > collapsedOffsetPx -> {
-                                            val excess = rawDragY - collapsedOffsetPx
-                                            collapsedOffsetPx + maxOverscrollPx * (1f - 1f / (1f + excess / maxOverscrollPx))
+                                        rawDragY < collapsedOffsetPx -> {
+                                            val excess = collapsedOffsetPx - rawDragY
+                                            collapsedOffsetPx - maxOverscrollPx * (1f - 1f / (1f + excess / maxOverscrollPx))
                                         }
                                         else -> rawDragY
                                     }
@@ -423,14 +423,14 @@ fun PassEditorDrawer(
                                     )
                                     scope.launch {
                                         if (isOpen) {
-                                            if (offsetY.value > openTopPx + dismissThresholdPx || vy > 700f) {
+                                            if (offsetY.value < openTopPx - dismissThresholdPx || vy < -700f) {
                                                 onDismiss()
                                                 offsetY.animateTo(collapsedOffsetPx, animationSpec = gestureSpring, initialVelocity = vy)
                                             } else {
                                                 offsetY.animateTo(openTopPx, animationSpec = gestureSpring, initialVelocity = vy)
                                             }
                                         } else {
-                                            if (offsetY.value < collapsedOffsetPx - openThresholdPx || vy < -700f) {
+                                            if (offsetY.value > collapsedOffsetPx + openThresholdPx || vy > 700f) {
                                                 onOpenNew()
                                                 offsetY.animateTo(openTopPx, animationSpec = gestureSpring, initialVelocity = vy)
                                             } else {

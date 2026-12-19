@@ -194,7 +194,13 @@ object VaultMatcher {
             }
         }
 
-        return exactMatches + baseDomainMatches
+        // 阶段7 多账号选择排序：同层级内收藏优先、最近使用优先、标题序，
+        // 选择器首项即最常用账号；单匹配直推不受影响
+        val order = compareByDescending<AutofillMatchResult> { it.note.isFavorite }
+            .thenByDescending { it.note.lastUsedAt }
+            .thenBy { it.note.title.lowercase() }
+            .thenBy { it.note.id }
+        return exactMatches.sortedWith(order) + baseDomainMatches.sortedWith(order)
     }
 
     /**

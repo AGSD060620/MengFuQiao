@@ -79,6 +79,7 @@ import com.ricardo.mengfuqiao.data.vault.AssetPayload
 import com.ricardo.mengfuqiao.data.vault.AssetTemplates
 import com.ricardo.mengfuqiao.data.vault.AssetType
 import com.ricardo.mengfuqiao.data.vault.ExpiryStatus
+import com.ricardo.mengfuqiao.data.vault.TotpItem
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.components.TopSheet
 import java.text.SimpleDateFormat
@@ -110,6 +111,8 @@ private sealed interface AssetEditorState {
     data class Edit(val assetId: Long) : AssetEditorState
 }
 
+private enum class VaultSection { ASSETS, TOTP }
+
 @Composable
 fun VaultAssetScreen(
     assets: List<AssetItem>,
@@ -117,8 +120,15 @@ fun VaultAssetScreen(
     onSaveAsset: (PassNoteDto) -> Unit,
     onToggleFavorite: (AssetItem) -> Unit,
     onDeleteAsset: (Long) -> Unit,
-    onCopyField: (AssetItem, String, String) -> Unit
+    onCopyField: (AssetItem, String, String) -> Unit,
+    // 阶段6 动态密钥（第二页内独立列表）
+    totps: List<TotpItem> = emptyList(),
+    onSaveTotp: (PassNoteDto) -> Unit = {},
+    onToggleFavoriteTotp: (TotpItem) -> Unit = {},
+    onDeleteTotp: (Long) -> Unit = {},
+    onCopyTotpCode: (TotpItem, String) -> Unit = { _, _ -> }
 ) {
+    var section by remember { mutableStateOf(VaultSection.ASSETS) }
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf<AssetType?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -140,6 +150,54 @@ fun VaultAssetScreen(
         )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // 阶段6：保险库资产 / 动态密钥 分段切换（动态密钥独立列表不混杂）
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(16.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    VaultSection.ASSETS to "保险库资产",
+                    VaultSection.TOTP to "动态密钥"
+                ).forEach { (target, label) ->
+                    val selected = section == target
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else Color.Transparent
+                            )
+                            .clickable { section = target }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+            }
+            if (section == VaultSection.TOTP) {
+                TotpSection(
+                    items = totps,
+                    onSaveTotp = onSaveTotp,
+                    onToggleFavorite = onToggleFavoriteTotp,
+                    onDeleteTotp = onDeleteTotp,
+                    onCopyCode = onCopyTotpCode
+                )
+            } else {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -211,13 +269,16 @@ fun VaultAssetScreen(
                     }
                 }
             }
+            }
         }
 
-        FloatingActionButton(
-            onClick = { showTypePicker = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "添加资产")
+        if (section == VaultSection.ASSETS) {
+            FloatingActionButton(
+                onClick = { showTypePicker = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "添加资产")
+            }
         }
     }
 

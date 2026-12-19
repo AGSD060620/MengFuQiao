@@ -180,3 +180,28 @@ data class VaultMetaEntity(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
+
+/**
+ * 阶段6 密码历史（v5 新增，阶段1预留设计）：改密码时旧密码加密留存。
+ * passwordEnc 为 AES-256-GCM 密文（v2 格式，AAD 绑历史行ID+条目ID）；
+ * 条目删除时级联清理。changedAt 为该密码被替换的时间。
+ */
+@Entity(
+    tableName = "password_history",
+    foreignKeys = [
+        ForeignKey(
+            entity = VaultEntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["itemId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["itemId"])]
+)
+data class PasswordHistoryEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val itemId: Long,
+    val passwordEnc: String,
+    val changedAt: Long
+)

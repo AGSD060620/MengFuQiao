@@ -16,8 +16,8 @@ android {
         applicationId ="com.ricardo.mengfuqiao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "1.2.5"
+        versionCode 22
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -36,11 +36,11 @@ android {
 
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            def name = "La Clave"
+            def name = "MengFuQiao"
             def vName = variant.versionName
             def type = variant.buildType.name
 
-            // 输出格式例如：La Clave_v1.2.0_debug.apk
+            // 输出格式例如：MengFuQiao_v2.0.0_debug.apk（workflow artifact 用 *.apk 通配，无需改 workflow）
             outputFileName = "${name}_v${vName}_${type}.apk"
         }
     }

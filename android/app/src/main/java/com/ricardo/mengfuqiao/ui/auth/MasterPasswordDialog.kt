@@ -160,7 +160,7 @@ fun MasterPasswordDialog(
                         .height(48.dp)
                         .background(
                             if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh
-                            else Color(0xFFF5F5F7),
+                            else Color(0xFFF4F4F4),
                             RoundedCornerShape(14.dp)
                         )
                         .clickable(

@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
+import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
 import com.ricardo.mengfuqiao.data.db.entities.TagEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
@@ -124,8 +125,32 @@ interface VaultDao {
     @Query("DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tagId FROM entry_tags)")
     suspend fun pruneOrphanTags()
 
+    // ---- 阶段6：密码历史（password_history，密文列） ----
+
+    @Query("SELECT * FROM password_history ORDER BY changedAt DESC, id DESC")
+    suspend fun getAllPasswordHistory(): List<PasswordHistoryEntity>
+
+    @Query(
+        "SELECT * FROM password_history WHERE itemId = :itemId " +
+            "ORDER BY changedAt DESC, id DESC"
+    )
+    suspend fun getPasswordHistoryForEntry(itemId: Long): List<PasswordHistoryEntity>
+
+    @Insert
+    suspend fun insertPasswordHistory(entry: PasswordHistoryEntity): Long
+
+    @Query("DELETE FROM password_history WHERE id = :id")
+    suspend fun deletePasswordHistoryById(id: Long)
+
+    @Query("DELETE FROM password_history WHERE itemId = :itemId")
+    suspend fun deletePasswordHistoryForEntry(itemId: Long)
+
+    @Query("DELETE FROM password_history")
+    suspend fun clearAllPasswordHistory()
+
     @Transaction
     suspend fun replaceAllData(categories: List<CategoryEntity>, entries: List<VaultEntryEntity>) {
+        clearAllPasswordHistory()
         clearAllEntries()
         clearAllTags()
         clearAllCategories()

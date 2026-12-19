@@ -124,8 +124,8 @@ fun CryptoBackupDialogs(
     ) {
         val dimens = LocalLaClaveDimens.current
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
-        val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF8E8E93)
-        val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5EA)
+        val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
+        val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5)
         val onAccent = onAccentColor(isDark)
         val smartConvertTint = adaptAccentColor(Color(0xFFFF8A65), isDark)
         val successTint = adaptAccentColor(Color(0xFF34C759), isDark)

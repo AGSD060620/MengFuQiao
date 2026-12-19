@@ -88,34 +88,6 @@ data class VaultEntryUriEntity(
     val lastMatchedAt: Long = 0L
 )
 
-/**
- * M9+ CredentialProviderService (Passkeys) 预留表（M8 仅占位，不实现通行密钥逻辑）
- */
-@Entity(
-    tableName = "passkey_credentials",
-    foreignKeys = [
-        ForeignKey(
-            entity = VaultEntryEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["entryId"],
-            onDelete = ForeignKey.SET_NULL
-        )
-    ],
-    indices = [Index(value = ["entryId"]), Index(value = ["rpId"])]
-)
-data class PasskeyCredentialEntity(
-    @PrimaryKey
-    val credentialId: String,
-    val entryId: Long? = null,
-    val rpId: String,
-    val rpName: String,
-    val userHandle: String,
-    val userName: String,
-    val userDisplayName: String,
-    val privateKeyEnc: String,
-    val signCount: Long = 0L,
-    val createdAt: Long = 0L
-)
 
 
 

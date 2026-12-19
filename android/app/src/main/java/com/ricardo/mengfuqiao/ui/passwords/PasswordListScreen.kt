@@ -113,15 +113,30 @@ fun PasswordListScreen(
     }
     val detailNote = detailNoteId?.let { id -> notes.find { it.id == id } }
 
-    // 液态玻璃底：彩色光晕渐变，卡片半透明磨砂浮在其上（与既有风格一致）
+    // 阶段10：ChatGPT 风格纯色底（深色深灰/浅色白），跟随主题，不再硬编码浅色渐变
     Box(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.linearGradient(
-                listOf(Color(0xFFFFFFFF), Color(0xFFF4F4F4), Color(0xFFEDEDED))
-            )
-        )
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // ---- 顶部导航标题 ----
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    "账号密码",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    if (notes.isEmpty()) "本地加密保存，纯离线"
+                    else "共 ${notes.size} 条 · 本地加密保存",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // ---- 搜索框（标题/账号/分类/标签模糊搜索，内存过滤）----
             OutlinedTextField(
                 value = query,
@@ -136,8 +151,8 @@ fun PasswordListScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             )
 
             // ---- 筛选 / 排序入口 ----
@@ -235,17 +250,12 @@ fun PasswordListScreen(
                                 .clickable { detailNoteId = note.id }
                                 .border(
                                     1.dp,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.9f),
-                                            Color.White.copy(alpha = 0.25f)
-                                        )
-                                    ),
+                                    MaterialTheme.colorScheme.outlineVariant,
                                     RoundedCornerShape(20.dp)
                                 ),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = Color.White.copy(alpha = 0.45f)
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
@@ -670,13 +680,13 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.55f),
+                else MaterialTheme.colorScheme.surfaceContainer,
                 RoundedCornerShape(18.dp)
             )
             .border(
                 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.7f),
+                else MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(18.dp)
             )
             .clickable { onClick() }

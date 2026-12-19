@@ -37,7 +37,7 @@ interface VaultEntryUriDao {
 
     /** 锁定态兄弟子域回退校验：仅读取活跃条目的 Web URI 密文列 */
     @Query(
-        SELECT u.* FROM vault_entry_uris u " +
+        "SELECT u.* FROM vault_entry_uris u " +
             "INNER JOIN vault_entries e ON u.entryId = e.id " +
             "WHERE e.isDeleted = 0 AND u.uriType = 2"
     )

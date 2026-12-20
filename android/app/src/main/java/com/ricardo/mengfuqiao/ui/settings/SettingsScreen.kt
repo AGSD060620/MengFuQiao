@@ -1,16 +1,5 @@
 package com.ricardo.mengfuqiao.ui.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.view.autofill.AutofillManager
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,50 +17,35 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.AssignmentReturned
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
 import com.ricardo.mengfuqiao.core.security.AutoLockCoordinator
 import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
 import com.ricardo.mengfuqiao.core.security.SecurityAudit
@@ -85,7 +59,6 @@ import com.ricardo.mengfuqiao.ui.components.jellyClickable
 import com.ricardo.mengfuqiao.ui.theme.ExemptLargeOnlyFontScale
 import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
 import com.ricardo.mengfuqiao.ui.theme.LocalLaClaveDimens
-import com.ricardo.mengfuqiao.ui.theme.PacificoFontFamily
 import com.ricardo.mengfuqiao.ui.theme.adaptAccentColor
 
 @Composable
@@ -96,20 +69,9 @@ fun SettingsScreen(
     onOpenImport: () -> Unit,
     onOpenSmartConvert: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenAutofillGuide: () -> Unit = {},
-    masterPasswordSet: Boolean = false,
-    biometricEnabled: Boolean = false,
-    onToggleBiometric: (Boolean) -> Unit = {},
-    onOpenChangeMasterPassword: () -> Unit = {},
-    onBeforeExternalJump: () -> Unit,
+    deviceAuthBound: Boolean = false,
+    onRebindDeviceAuth: () -> Unit = {},
     onShowAlert: (String, Boolean) -> Unit,
-    // 阶段7 应用关联管理
-    loginNotes: List<PassNoteDto> = emptyList(),
-    associations: List<AssociationRecord> = emptyList(),
-    onAddAssociation: (Long, String, Int?) -> Unit = { _, _, _ -> },
-    onUpdateAssociation: (Long, Long, String, Int?) -> Unit = { _, _, _, _ -> },
-    onRemoveAssociation: (Long) -> Unit = {},
-    onClearAutoLearnedAssociations: () -> Unit = {},
     // 阶段9 安全中心
     allNotes: List<PassNoteDto> = emptyList(),
     securityEvents: List<SecurityEventRecord> = emptyList(),
@@ -117,57 +79,21 @@ fun SettingsScreen(
     onOpenSecurityEntry: (Long) -> Unit = {},
     onSecurityCenterOpened: (String) -> Unit = {}
 ) {
-    var showAssociationManager by remember { mutableStateOf(false) }
     var showSecurityCenter by remember { mutableStateOf(false) }
     val isDark = settings.themeMode == "dark"
     val dimens = LocalLaClaveDimens.current
-    val context = LocalContext.current
     val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val fontSizeIconTint = adaptAccentColor(Color(0xFFFF3B30), isDark)
-    val autofillServiceTint = adaptAccentColor(Color(0xFF007AFF), isDark)
 
-    // 阶段9 安全中心真实检测（解锁态内存；自动填充状态实时查询系统）
+    // 阶段9 安全中心真实检测（解锁态内存）
     val securityContext = LocalContext.current
-    var autofillEnabledForAudit by remember {
-        mutableStateOf<Boolean?>(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching {
-                    securityContext.getSystemService(AutofillManager::class.java)
-                        ?.hasEnabledAutofillServices() == true
-                }.getOrNull()
-            } else {
-                null
-            }
-        )
-    }
-    val auditLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(auditLifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ) {
-                autofillEnabledForAudit = runCatching {
-                    securityContext.getSystemService(AutofillManager::class.java)
-                        ?.hasEnabledAutofillServices() == true
-                }.getOrNull()
-            }
-        }
-        auditLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { auditLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val securityReport = remember(
-        allNotes, settings, masterPasswordSet, biometricEnabled,
-        associations, autofillEnabledForAudit
-    ) {
+    val securityReport = remember(allNotes, settings, deviceAuthBound) {
         SecurityAudit.audit(
             allNotes,
             SecurityAuditContext(
-                masterPasswordSet = masterPasswordSet,
-                masterStrengthName = settings.masterStrengthName,
-                masterPasswordUpdatedAt = settings.masterPasswordUpdatedAt,
-                biometricEnabled = biometricEnabled,
-                biometricAvailable = runCatching {
-                    BiometricAuthHelper.canAuthenticateStrong(securityContext)
+                deviceAuthBound = deviceAuthBound,
+                deviceAuthAvailable = runCatching {
+                    BiometricAuthHelper.canAuthenticateDeviceCrypto(securityContext)
                 }.getOrDefault(false),
                 autoLockSeconds = settings.autoLockSeconds,
                 backgroundLockSeconds =
@@ -175,9 +101,7 @@ fun SettingsScreen(
                 allowScreenshot = settings.allowScreenshot,
                 allowPasswordCopy = settings.allowPasswordCopy,
                 clipboardClearSeconds = settings.clipboardClearSeconds,
-                lastBackupAt = settings.lastBackupAt,
-                autofillEnabled = autofillEnabledForAudit,
-                associationCount = associations.size
+                lastBackupAt = settings.lastBackupAt
             )
         )
     }
@@ -196,9 +120,8 @@ fun SettingsScreen(
             ) {
                 Text(
                     text = "梦浮桥",
-                    fontFamily = PacificoFontFamily,
                     fontSize = exemptDimens.text3xl,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(end = 10.dp)
                 )
@@ -283,221 +206,6 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val lifecycleOwner = LocalLifecycleOwner.current
-            val autofillManager = remember(context) { context.getSystemService(AutofillManager::class.java) }
-            var isAutofillServiceEnabled by remember {
-                mutableStateOf(runCatching { autofillManager?.hasEnabledAutofillServices() == true }.getOrDefault(false))
-            }
-            var pendingDisableVerification by remember { mutableStateOf(false) }
-            DisposableEffect(lifecycleOwner, autofillManager) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        val actual = runCatching {
-                            autofillManager?.hasEnabledAutofillServices() == true
-                        }.getOrDefault(false)
-                        isAutofillServiceEnabled = actual
-                        if (pendingDisableVerification) {
-                            pendingDisableVerification = false
-                            if (actual) {
-                                onShowAlert("未成功关闭自动填充，请重试", false)
-                            }
-                        }
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-
-            val supportsInline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-            val serviceRequiredHint = { onShowAlert("请先启用系统自动填充服务", false) }
-
-            SettingsGroup(
-                title = "自动填充",
-                isDark = isDark,
-                headerTrailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = "自动填充功能介绍",
-                        tint = mutedColor,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .jellyClickable(onClick = onOpenAutofillGuide)
-                    )
-                }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Password,
-                            contentDescription = null,
-                            tint = autofillServiceTint,
-                            modifier = Modifier.size(dimens.iconBase)
-                        )
-                        Spacer(Modifier.width(15.dp))
-                        Column {
-                            Text("系统自动填充服务", fontSize = dimens.textBase, fontWeight = LaClaveBoldWeight)
-                            AnimatedContent(
-                                targetState = isAutofillServiceEnabled,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                                label = "autofill_service_subtitle"
-                            ) { enabled ->
-                                Text(
-                                    text = if (enabled) {
-                                        "浏览器使用可能需要单独设置"
-                                    } else {
-                                        "在应用与浏览器中填充账号信息"
-                                    },
-                                    fontSize = dimens.textXs,
-                                    color = mutedColor
-                                )
-                            }
-                        }
-                    }
-
-                    LaClaveSwitch(
-                        checked = isAutofillServiceEnabled,
-                        activeColor = autofillServiceTint,
-                        isDark = isDark,
-                        onCheckedChange = { wantEnable ->
-                            if (wantEnable) {
-                                pendingDisableVerification = false
-                                onBeforeExternalJump()
-                                try {
-                                    val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
-                                        .setData(Uri.parse("package:${context.packageName}"))
-                                    context.startActivity(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    onShowAlert("请前往系统设置手动开启自动填充服务", false)
-                                }
-                            } else {
-                                // 优先尝试 API 26+ 原生自降权关闭，若被 OEM 系统拦截再回退跳转设置页核验
-                                runCatching { autofillManager?.disableAutofillServices() }
-                                val stillEnabled = runCatching {
-                                    autofillManager?.hasEnabledAutofillServices() == true
-                                }.getOrDefault(true)
-                                if (!stillEnabled) {
-                                    pendingDisableVerification = false
-                                    isAutofillServiceEnabled = false
-                                } else {
-                                    pendingDisableVerification = true
-                                    onBeforeExternalJump()
-                                    try {
-                                        val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
-                                            .setData(Uri.parse("package:${context.packageName}"))
-                                        context.startActivity(intent)
-                                    } catch (_: ActivityNotFoundException) {
-                                        pendingDisableVerification = false
-                                        onShowAlert("未成功关闭自动填充，请重试", false)
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
-                SettingsDivider(isDark)
-                val inlineEnabled = isAutofillServiceEnabled && supportsInline && settings.autofillInlineEnabled
-                SettingSwitchRow(
-                    icon = if (inlineEnabled) Icons.Rounded.Keyboard else Icons.Rounded.ChatBubble,
-                    iconTint = Color(0xFF5856D6),
-                    iconScaleY = if (inlineEnabled) 1f else -1f,
-                    title = "键盘栏显示填充",
-                    subtitle = "关闭则在输入框下方弹出",
-                    checked = if (supportsInline) settings.autofillInlineEnabled else false,
-                    isDark = isDark,
-                    enabled = isAutofillServiceEnabled && supportsInline,
-                    onDisabledClick = {
-                        if (!supportsInline) {
-                            onShowAlert("当前系统版本过旧，无法启用", false)
-                        } else {
-                            serviceRequiredHint()
-                        }
-                    },
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(autofillInlineEnabled = v) } }
-                )
-                SettingsDivider(isDark)
-                SettingSwitchRow(
-                    icon = Icons.Rounded.VerifiedUser,
-                    iconTint = Color(0xFF7986CB),
-                    title = "仅在已关联项显示填充",
-                    subtitle = "开启后在未关联项处保持静默",
-                    checked = settings.autofillOnlyBoundEnabled,
-                    isDark = isDark,
-                    enabled = isAutofillServiceEnabled,
-                    onDisabledClick = serviceRequiredHint,
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(autofillOnlyBoundEnabled = v) } }
-                )
-                SettingsDivider(isDark)
-                SettingSwitchRow(
-                    icon = Icons.Rounded.Link,
-                    iconTint = Color(0xFF9575CD),
-                    title = "自动记忆手选关联",
-                    subtitle = "选择填充后自动绑定应用或网址",
-                    checked = settings.autofillAutoLearnEnabled,
-                    isDark = isDark,
-                    enabled = isAutofillServiceEnabled,
-                    onDisabledClick = serviceRequiredHint,
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(autofillAutoLearnEnabled = v) } }
-                )
-                SettingsDivider(isDark)
-                SettingSwitchRow(
-                    icon = Icons.Rounded.Save,
-                    iconTint = Color(0xFFAF52DE),
-                    title = "登录时提示保存/更新密码",
-                    subtitle = "由系统原生保存弹窗提示导入",
-                    checked = settings.autofillSavePromptEnabled,
-                    isDark = isDark,
-                    enabled = isAutofillServiceEnabled,
-                    onDisabledClick = serviceRequiredHint,
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(autofillSavePromptEnabled = v) } }
-                )
-                SettingsDivider(isDark)
-                SettingSwitchRow(
-                    icon = Icons.Rounded.Web,
-                    iconTint = Color(0xFFBA68C8),
-                    title = "非 Chrome 浏览器保存兼容",
-                    subtitle = if (settings.autofillCompatBrowserSaveEnabled) {
-                        "登录填充为密文时需忽略更新提示"
-                    } else {
-                        "开启后第三方浏览器可提示保存"
-                    },
-                    animateSubtitle = true,
-                    checked = settings.autofillCompatBrowserSaveEnabled,
-                    isDark = isDark,
-                    enabled = isAutofillServiceEnabled && settings.autofillSavePromptEnabled,
-                    onDisabledClick = {
-                        if (!isAutofillServiceEnabled) {
-                            serviceRequiredHint()
-                        } else {
-                            onShowAlert("请先启用登录时提示保存/更新密码", false)
-                        }
-                    },
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(autofillCompatBrowserSaveEnabled = v) } }
-                )
-                SettingsDivider(isDark)
-                SettingActionRow(
-                    Icons.Rounded.Link,
-                    Color(0xFF9575CD),
-                    "应用关联管理",
-                    if (associations.isEmpty()) {
-                        "查看 / 编辑 / 解除应用与网址关联"
-                    } else {
-                        "${associations.size} 条关联 · 查看 / 编辑 / 解除"
-                    },
-                    isDark
-                ) { showAssociationManager = true }
-            }
-
-            Spacer(Modifier.height(20.dp))
-        }
-
         SettingsGroup(title = "访问安全", isDark = isDark) {
             SettingSwitchRow(
                 icon = if (settings.allowScreenshot) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
@@ -519,30 +227,29 @@ fun SettingsScreen(
                 onCheckedChange = { v -> onUpdateSettings { it.copy(allowPasswordCopy = v) } }
             )
             SettingsDivider(isDark)
+            // 设备认证是唯一解锁方式，不可停用（停用即无人能解锁）；
+            // 健康时只显示状态，绑定不健康时提供重新绑定
             SettingActionRow(
-                Icons.Rounded.Password,
-                Color(0xFF34C759),
-                if (masterPasswordSet) "修改主密码" else "设置主密码",
-                if (masterPasswordSet) "保险库根验证 · Argon2id 保护" else "尚未设置主密码",
-                isDark,
-                onOpenChangeMasterPassword
-            )
-            SettingsDivider(isDark)
-            SettingSwitchRow(
-                icon = Icons.Rounded.Fingerprint,
-                iconTint = Color(0xFF007AFF),
-                title = "指纹解锁",
-                subtitle = when {
-                    biometricEnabled -> "已启用 · 与本机安全硬件绑定"
-                    masterPasswordSet -> "用指纹快速解锁，主密码仍为根验证"
-                    else -> "请先设置主密码"
+                Icons.Rounded.Fingerprint,
+                Color(0xFF007AFF),
+                if (deviceAuthBound) "指纹和锁屏密码" else "重新绑定指纹和锁屏密码",
+                if (deviceAuthBound) {
+                    "已绑定 · 与本机安全硬件绑定，取消锁屏或换机只能靠加密备份恢复"
+                } else {
+                    "尚未绑定 · 锁定后将无法解锁，请立即重新绑定"
                 },
-                checked = biometricEnabled,
-                isDark = isDark,
-                enabled = masterPasswordSet,
-                onDisabledClick = { onShowAlert("请先设置主密码，再启用指纹解锁", false) },
-                onCheckedChange = onToggleBiometric
-            )
+                isDark
+            ) {
+                if (deviceAuthBound) {
+                    onShowAlert(
+                        "已绑定指纹和锁屏密码。请务必导出加密备份：" +
+                            "取消锁屏密码或换机后只能靠备份恢复",
+                        true
+                    )
+                } else {
+                    onRebindDeviceAuth()
+                }
+            }
             SettingsDivider(isDark)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
@@ -693,54 +400,24 @@ fun SettingsScreen(
         )
     }
 
-    if (showAssociationManager) {
-        AssociationManagerSheet(
-            notes = loginNotes,
-            associations = associations,
-            onDismiss = { showAssociationManager = false },
-            onAdd = onAddAssociation,
-            onUpdate = onUpdateAssociation,
-            onRemove = onRemoveAssociation,
-            onClearAutoLearned = onClearAutoLearnedAssociations
-        )
-    }
 }
 
 @Composable
 private fun SettingsGroup(
     title: String,
     isDark: Boolean,
-    headerTrailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
     val titleColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     Column {
-        if (headerTrailing != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = title,
-                    fontSize = dimens.textSm,
-                    fontWeight = LaClaveBoldWeight,
-                    color = titleColor
-                )
-                headerTrailing()
-            }
-        } else {
-            Text(
-                text = title,
-                fontSize = dimens.textSm,
-                fontWeight = LaClaveBoldWeight,
-                color = titleColor,
-                modifier = Modifier.padding(bottom = 10.dp)
-            )
-        }
+        Text(
+            text = title,
+            fontSize = dimens.textSm,
+            fontWeight = LaClaveBoldWeight,
+            color = titleColor,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
         val border = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -765,13 +442,9 @@ private fun SettingSwitchRow(
     iconTint: Color,
     title: String,
     subtitle: String? = null,
-    animateSubtitle: Boolean = false,
     checked: Boolean,
     isDark: Boolean,
-    iconScaleY: Float = 1f,
     verticalPadding: androidx.compose.ui.unit.Dp = 15.dp,
-    enabled: Boolean = true,
-    onDisabledClick: (() -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
@@ -787,31 +460,18 @@ private fun SettingSwitchRow(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 12.dp)
-                .alpha(if (enabled) 1f else 0.55f)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = resolvedTint,
-                modifier = Modifier
-                    .size(dimens.iconBase)
-                    .then(if (iconScaleY != 1f) Modifier.graphicsLayer { scaleY = iconScaleY } else Modifier)
+                modifier = Modifier.size(dimens.iconBase)
             )
             Spacer(Modifier.width(15.dp))
             Column {
                 Text(title, fontSize = dimens.textBase, fontWeight = LaClaveBoldWeight)
                 if (subtitle != null) {
-                    if (animateSubtitle) {
-                        AnimatedContent(
-                            targetState = subtitle,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                            label = "setting_switch_subtitle"
-                        ) { animSubtitle ->
-                            Text(animSubtitle, fontSize = dimens.textXs, color = subtitleColor)
-                        }
-                    } else {
-                        Text(subtitle, fontSize = dimens.textXs, color = subtitleColor)
-                    }
+                    Text(subtitle, fontSize = dimens.textXs, color = subtitleColor)
                 }
             }
         }
@@ -819,9 +479,7 @@ private fun SettingSwitchRow(
             checked = checked,
             activeColor = resolvedTint,
             isDark = isDark,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            onDisabledClick = onDisabledClick
+            onCheckedChange = onCheckedChange
         )
     }
 }

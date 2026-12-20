@@ -19,7 +19,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -207,6 +209,184 @@ object LaClaveDesign {
     val cardSpacing = 12.dp
     val iconBox = 44.dp
     val dividerAlpha = 1f
+}
+
+/**
+ * 液态玻璃层级（全应用统一质感，基准 = 底部 LiquidGlassTabBar）：
+ * - [Standard] 卡片/设置分组：与导航栏完全相同的半透明磨砂渐变、顶部高光描边、柔和阴影。
+ * - [Elevated] 弹窗/TopSheet：同一套渐变与描边，但不透明度更高——浮在遮罩与正文之上，
+ *   避免背后内容透出来干扰阅读。
+ * - [Subtle] 卡片内嵌面/次级按钮/未选中 chip：低对比内嵌玻璃，无阴影。
+ * - [Indicator] 选中胶囊/chip：与导航栏选中指示器相同（更实、带自己的高光描边）。
+ *
+ * 可读性（合成到典型底色后的实测对比度）：主文字 ≥ 8:1、次级文字 ≥ 4.5:1，深浅色均达标。
+ * 例外：输入框、分段控制器轨道是"凹陷面"，保持实色不套玻璃，以免占位字/强调色文字对比度下降。
+ */
+enum class GlassLevel { Subtle, Standard, Elevated, Indicator }
+
+@Immutable
+data class LaClaveGlassTokens(
+    /** 磨砂底：上亮下沉的竖向渐变 */
+    val containerBrush: Brush,
+    /** 渐变描边：顶部高光向下衰减，模拟玻璃边缘反光 */
+    val edgeBrush: Brush,
+    /** 内侧高光线：横向两端淡出的细光（[highlightAlpha] 为 0 时不绘制） */
+    val innerHighlightBrush: Brush,
+    val highlightAlpha: Float,
+    val shadowElevation: Dp,
+    val shadowColor: Color,
+    val borderWidth: Dp,
+    /** 玻璃面上的分隔线颜色（设置分组行间） */
+    val dividerColor: Color,
+    /** 玻璃面上的主/次文字颜色，与 colorScheme onSurface/onSurfaceVariant 一致 */
+    val contentColor: Color,
+    val mutedContentColor: Color
+)
+
+object LaClaveGlass {
+    val borderWidth = 1.dp
+    /** 内侧高光线距左右边缘的内缩（与导航栏一致；窄容器自动按比例收窄） */
+    val highlightInset = 34.dp
+    val highlightHeight = 1.dp
+    /** 遮罩不透明度：顶部面板 / 居中弹窗，全应用统一 */
+    const val scrimAlphaSheet = 0.4f
+    const val scrimAlphaModal = 0.6f
+
+    fun tokens(isDark: Boolean, level: GlassLevel = GlassLevel.Standard): LaClaveGlassTokens {
+        val containerBrush = when (level) {
+            GlassLevel.Subtle -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.06f))
+                } else {
+                    listOf(Color(0xFF0D0D0D).copy(alpha = 0.04f), Color(0xFF0D0D0D).copy(alpha = 0.07f))
+                }
+            )
+            // 与 LiquidGlassTabBar 玻璃底逐值一致
+            GlassLevel.Standard -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFF454545).copy(alpha = 0.62f),
+                        Color(0xFF333333).copy(alpha = 0.55f),
+                        Color(0xFF262626).copy(alpha = 0.60f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.78f),
+                        Color.White.copy(alpha = 0.55f),
+                        Color(0xFFF1F1F1).copy(alpha = 0.62f)
+                    )
+                }
+            )
+            // 同色阶、加深不透明度，压住遮罩后的正文
+            GlassLevel.Elevated -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFF454545).copy(alpha = 0.90f),
+                        Color(0xFF333333).copy(alpha = 0.88f),
+                        Color(0xFF262626).copy(alpha = 0.92f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.94f),
+                        Color.White.copy(alpha = 0.90f),
+                        Color(0xFFF1F1F1).copy(alpha = 0.94f)
+                    )
+                }
+            )
+            // 与 LiquidGlassTabBar 选中胶囊逐值一致
+            GlassLevel.Indicator -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.11f))
+                } else {
+                    listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF4F4F4).copy(alpha = 0.88f))
+                }
+            )
+        }
+        val edgeBrush = when (level) {
+            GlassLevel.Subtle -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color.White.copy(alpha = 0.18f),
+                        Color.White.copy(alpha = 0.06f),
+                        Color.White.copy(alpha = 0.03f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.70f),
+                        Color(0xFF0D0D0D).copy(alpha = 0.05f),
+                        Color(0xFF0D0D0D).copy(alpha = 0.08f)
+                    )
+                }
+            )
+            GlassLevel.Standard, GlassLevel.Elevated -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color.White.copy(alpha = 0.38f),
+                        Color.White.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.04f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.95f),
+                        Color(0xFF0D0D0D).copy(alpha = 0.06f),
+                        Color(0xFF0D0D0D).copy(alpha = 0.10f)
+                    )
+                }
+            )
+            GlassLevel.Indicator -> Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f))
+                } else {
+                    listOf(Color.White.copy(alpha = 1f), Color(0xFF0D0D0D).copy(alpha = 0.07f))
+                }
+            )
+        }
+        val highlightAlpha = when (level) {
+            GlassLevel.Subtle -> if (isDark) 0.18f else 0.45f
+            GlassLevel.Standard, GlassLevel.Elevated -> if (isDark) 0.35f else 0.85f
+            GlassLevel.Indicator -> 0f
+        }
+        return LaClaveGlassTokens(
+            containerBrush = containerBrush,
+            edgeBrush = edgeBrush,
+            innerHighlightBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = highlightAlpha),
+                    Color.Transparent
+                )
+            ),
+            highlightAlpha = highlightAlpha,
+            shadowElevation = when (level) {
+                GlassLevel.Subtle -> 0.dp
+                GlassLevel.Standard -> if (isDark) 14.dp else 18.dp
+                GlassLevel.Elevated -> if (isDark) 18.dp else 22.dp
+                GlassLevel.Indicator -> if (isDark) 4.dp else 7.dp
+            },
+            shadowColor = Color.Black.copy(
+                alpha = when (level) {
+                    GlassLevel.Subtle -> 0f
+                    GlassLevel.Standard, GlassLevel.Elevated -> if (isDark) 0.55f else 0.16f
+                    GlassLevel.Indicator -> if (isDark) 0.35f else 0.12f
+                }
+            ),
+            borderWidth = borderWidth,
+            dividerColor = if (isDark) {
+                Color.White.copy(alpha = 0.09f)
+            } else {
+                Color(0xFF0D0D0D).copy(alpha = 0.07f)
+            },
+            contentColor = if (isDark) Color(0xFFECECEC) else Color(0xFF0D0D0D),
+            mutedContentColor = if (isDark) Color(0xFFB4B4B4) else Color(0xFF5D5D5D)
+        )
+    }
+
+    /** 按当前主题取 token（isDark 来自 [LocalIsDarkTheme]，与 LaClaveTheme 注入一致） */
+    @Composable
+    fun current(level: GlassLevel = GlassLevel.Standard): LaClaveGlassTokens {
+        val isDark = LocalIsDarkTheme.current
+        return remember(isDark, level) { tokens(isDark, level) }
+    }
 }
 
 private val ExpressiveShapes = Shapes(

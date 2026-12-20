@@ -105,7 +105,7 @@ data class EntryTagEntity(
 /**
  * 保险库元数据（单行，id 固定 1）：被包裹的 DEK，不含任何明文秘密。
  * wrappedDekByDevice 为 v2 设备密钥包裹（值带 "v2:" 前缀，指纹/锁屏密码
- * CryptoObject 解封）；kdf*/masterSalt/wrappedDekByMaster* 为旧主密码包裹
+ * CryptoObject 解封）；kdf 相关字段、masterSalt、wrappedDekByMaster 等为旧主密码包裹
  * 遗留字段，仅存量过渡期存在，过渡成功后置空（保留列避免数据库迁移）。
  */
 @Entity(tableName = "vault_meta")

@@ -77,11 +77,9 @@ fun CryptoBackupDialogs(
     onSmartConvertBack: () -> Unit,
     onSmartConvertCommit: () -> Unit,
     onShowAlert: (String) -> Unit,
-    // 阶段8 导出前重新验证 / 恢复模式
-    masterPasswordSet: Boolean = true,
-    biometricEnabled: Boolean = false,
-    onReauthMasterConfirm: (String) -> Unit = {},
-    onReauthBiometric: () -> Unit = {},
+    // 导出前重新验证（指纹/锁屏密码）/ 恢复模式
+    deviceAuthBound: Boolean = false,
+    onReauthDevice: () -> Unit = {},
     onRestoreModeChange: (RestoreMode) -> Unit = {}
 ) {
     var latchedState by remember { mutableStateOf(state) }
@@ -291,14 +289,14 @@ fun CryptoBackupDialogs(
                         )
                         Spacer(Modifier.height(5.dp))
                         Text(
-                            "为防止他人趁解锁状态导出备份，请重新验证主密码或指纹",
+                            "为防止他人趁解锁状态导出备份，请重新验证指纹或锁屏密码",
                             fontSize = dimens.textSm, color = mutedText,
                             textAlign = TextAlign.Center
                         )
                     }
-                    if (!masterPasswordSet && !biometricEnabled) {
+                    if (!deviceAuthBound) {
                         Text(
-                            "尚未设置主密码，请先在设置中设置主密码后再导出备份",
+                            "尚未绑定指纹和锁屏密码，请先在设置中重新绑定后再导出备份",
                             fontSize = dimens.textSm, color = warnTint,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
@@ -309,95 +307,20 @@ fun CryptoBackupDialogs(
                             onClick = onDismiss
                         )
                     } else {
-                        if (masterPasswordSet) {
-                            LaClaveInputBox(
-                                value = pwdInput,
-                                onValueChange = { pwdInput = it },
-                                placeholder = "输入主密码...",
-                                isDark = isDark,
-                                enabled = state.isOpen && !displayState.isProcessing,
-                                isError = displayState.reauthError != null,
-                                autoFocus = state.isOpen,
-                                minHeight = 54.dp,
-                                cornerRadius = 16.dp,
-                                fontSize = dimens.textLg,
-                                visualTransformation =
-                                    if (showPwd) VisualTransformation.None
-                                    else PasswordVisualTransformation(),
-                                trailingReservedPadding = 36.dp,
-                                trailingContent = {
-                                    Icon(
-                                        imageVector = if (showPwd) {
-                                            Icons.Rounded.VisibilityOff
-                                        } else {
-                                            Icons.Rounded.Visibility
-                                        },
-                                        contentDescription = null,
-                                        tint = mutedText,
-                                        modifier = Modifier
-                                            .align(Alignment.CenterEnd)
-                                            .padding(end = 15.dp)
-                                            .size(dimens.iconBase)
-                                            .jellyClickable { showPwd = !showPwd }
-                                    )
-                                }
-                            )
-                            if (displayState.reauthError != null) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = displayState.reauthError,
-                                    fontSize = dimens.textXs,
-                                    color = if (isDark) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        Color(0xFFFF3B30)
-                                    },
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(15.dp))
-                        }
-                        if (biometricEnabled) {
-                            ModalActionButton(
-                                "使用指纹验证", cancelBg, primaryText,
-                                Modifier.fillMaxWidth(),
-                                enabled = state.isOpen && !displayState.isProcessing,
-                                onClick = onReauthBiometric
-                            )
-                            Spacer(Modifier.height(12.dp))
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(15.dp)
-                        ) {
-                            ModalActionButton(
-                                "取消", cancelBg, primaryText, Modifier.weight(1f),
-                                enabled = state.isOpen && !displayState.isProcessing,
-                                onClick = onDismiss
-                            )
-                            if (masterPasswordSet) {
-                                ModalActionButton(
-                                    label = if (displayState.isProcessing) {
-                                        "验证中..."
-                                    } else {
-                                        "验证并继续"
-                                    },
-                                    bgColor = adaptAccentColor(
-                                        Color(0xFF007AFF), isDark
-                                    ),
-                                    textColor = onAccent,
-                                    modifier = Modifier.weight(1f),
-                                    enabled = state.isOpen &&
-                                        !displayState.isProcessing
-                                ) {
-                                    if (pwdInput.isEmpty()) {
-                                        onShowAlert("主密码不能为空")
-                                    } else {
-                                        onReauthMasterConfirm(pwdInput)
-                                    }
-                                }
-                            }
-                        }
+                        ModalActionButton(
+                            "验证指纹或锁屏密码",
+                            adaptAccentColor(Color(0xFF007AFF), isDark), onAccent,
+                            Modifier.fillMaxWidth(),
+                            enabled = state.isOpen && !displayState.isProcessing,
+                            onClick = onReauthDevice
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        ModalActionButton(
+                            "取消", cancelBg, primaryText,
+                            Modifier.fillMaxWidth(),
+                            enabled = state.isOpen && !displayState.isProcessing,
+                            onClick = onDismiss
+                        )
                     }
                 }
             }
@@ -646,7 +569,7 @@ fun CryptoBackupDialogs(
                     Spacer(Modifier.height(10.dp))
                     Text(if (isExport) "安全加密导出" else "解密恢复", fontSize = dimens.textXl, fontWeight = LaClaveBoldWeight, color = primaryText)
                     Spacer(Modifier.height(5.dp))
-                    Text("设置独立备份密码（不同于主密码）· Argon2id 加密", fontSize = dimens.textSm, color = mutedText, textAlign = TextAlign.Center)
+                    Text("设置独立备份密码 · Argon2id 加密，忘记备份密码无法恢复", fontSize = dimens.textSm, color = mutedText, textAlign = TextAlign.Center)
                 }
 
                 LaClaveInputBox(

@@ -1194,14 +1194,19 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
     }
 
-    fun togglePasswordVisibility(id: Long) {
-        val willShow = id !in _uiState.value.visiblePasswordIds
+    /**
+     * 设置详情页密码显隐（幂等）：显示前 UI 层先经指纹/锁屏门控，
+     * 验证回调里直接置 true，避免验证期间状态变化时 toggle 误隐藏；
+     * 隐藏不需要验证。
+     */
+    fun setPasswordVisible(id: Long, visible: Boolean) {
         _uiState.update { state ->
-            val next = if (id in state.visiblePasswordIds) state.visiblePasswordIds - id else state.visiblePasswordIds + id
+            val next = if (visible) state.visiblePasswordIds + id
+            else state.visiblePasswordIds - id
             state.copy(visiblePasswordIds = next)
         }
         // 阶段4：查看密码记为最近使用
-        if (willShow) markNoteUsed(id)
+        if (visible) markNoteUsed(id)
     }
 
     // ---- 阶段4 第一页：收藏 / 最近使用 / 分类管理 / 排序 ----

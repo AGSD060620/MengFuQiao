@@ -42,8 +42,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +62,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -98,6 +101,176 @@ import kotlinx.coroutines.delay
 private sealed interface TotpEditorState {
     data object New : TotpEditorState
     data class Edit(val itemId: Long) : TotpEditorState
+}
+
+
+/**
+ * 磨砂玻璃质感（与底部 LiquidGlassTabBar 同一套手法）：
+ * 半透明上亮下沉渐变底 + 顶部高光渐变描边 + 柔和投影；
+ * 深色 #454545→#262626 半透明、浅色白→#F1F1F1 半透明，文字沿用主题色保证可读。
+ * 圆角统一：卡片/面板 20dp、搜索框 24dp、筛选 chips 18dp、输入框 16dp。
+ */
+private val TotpGlassCardShape = RoundedCornerShape(20.dp)
+private val TotpGlassChipShape = RoundedCornerShape(18.dp)
+
+@Composable
+private fun Modifier.totpGlass(
+    shape: Shape = TotpGlassCardShape,
+    shadowElevation: Dp = 7.dp,
+    alphaScale: Float = 1f
+): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    fun a(v: Float) = (v * alphaScale).coerceIn(0f, 1f)
+    val brush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = a(0.62f)),
+                Color(0xFF333333).copy(alpha = a(0.55f)),
+                Color(0xFF262626).copy(alpha = a(0.60f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = a(0.82f)),
+                Color.White.copy(alpha = a(0.62f)),
+                Color(0xFFF1F1F1).copy(alpha = a(0.72f))
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        if (isDark) listOf(
+            Color.White.copy(alpha = 0.38f),
+            Color.White.copy(alpha = 0.10f),
+            Color.White.copy(alpha = 0.04f)
+        ) else listOf(
+            Color.White.copy(alpha = 0.95f),
+            Color(0xFF0D0D0D).copy(alpha = 0.06f),
+            Color(0xFF0D0D0D).copy(alpha = 0.10f)
+        )
+    )
+    return this
+        .shadow(
+            elevation = shadowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f)
+        )
+        .clip(shape)
+        .background(brush)
+        .border(1.dp, edge, shape)
+}
+
+/** 贴在玻璃卡片顶边内侧的一道细高光（同导航栏 innerHighlight） */
+@Composable
+private fun BoxScope.TotpGlassTopHighlight() {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(horizontal = 28.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
+                        Color.Transparent
+                    )
+                )
+            )
+    )
+}
+
+/** 筛选 chip 玻璃层：未选中为磨砂玻璃，选中为主题色玻璃（顶部高光渐变 + 高光描边） */
+@Composable
+private fun Modifier.totpGlassChip(selected: Boolean, selectedColor: Color): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    val base = if (selected) {
+        Brush.verticalGradient(
+            listOf(selectedColor, selectedColor.copy(alpha = 0.90f))
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = 0.62f),
+                Color(0xFF2B2B2B).copy(alpha = 0.60f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.82f),
+                Color(0xFFF1F1F1).copy(alpha = 0.72f)
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        when {
+            selected -> listOf(
+                Color.White.copy(alpha = 0.55f),
+                selectedColor.copy(alpha = 0.35f)
+            )
+            isDark -> listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.05f)
+            )
+            else -> listOf(
+                Color.White.copy(alpha = 0.95f),
+                Color(0xFF0D0D0D).copy(alpha = 0.10f)
+            )
+        }
+    )
+    return this
+        .shadow(
+            elevation = 3.dp,
+            shape = TotpGlassChipShape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+        )
+        .clip(TotpGlassChipShape)
+        .background(base)
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isDark) 0.12f else 0.28f),
+                    Color.Transparent
+                )
+            )
+        )
+        .border(1.dp, edge, TotpGlassChipShape)
+}
+
+/** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
+@Composable
+private fun totpGlassFieldColors() {
+    val isDark = LocalIsDarkTheme.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)
+            else Color.White.copy(alpha = 0.78f),
+        unfocusedContainerColor = if (isDark) Color(0xFF333333).copy(alpha = 0.58f)
+            else Color.White.copy(alpha = 0.62f),
+        focusedBorderColor = if (isDark) Color.White.copy(alpha = 0.45f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.28f),
+        unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.16f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.10f)
+    )
+}
+
+/** 搜索框柔和投影（形状与框体一致） */
+@Composable
+private fun Modifier.totpGlassFieldShadow(shape: Shape): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    return this.shadow(
+        elevation = 5.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+    )
 }
 
 @Composable
@@ -160,17 +333,13 @@ fun TotpSection(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = Color.Transparent
-                ),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .totpGlassFieldShadow(RoundedCornerShape(24.dp))
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TotpChip("全部", !favoritesOnly && selectedCategory == null) {
@@ -267,6 +436,8 @@ fun TotpSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = 92.dp, start = 24.dp, end = 24.dp)
+                    .totpGlass(RoundedCornerShape(14.dp), shadowElevation = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
     }
@@ -394,12 +565,6 @@ private fun TotpChip(label: String, selected: Boolean, onClick: () -> Unit) {
         animationSpec = tween(durationMillis = 180),
         label = "totp_chip_bg"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-        animationSpec = tween(durationMillis = 180),
-        label = "totp_chip_border"
-    )
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
         else MaterialTheme.colorScheme.onSurface,
@@ -408,9 +573,7 @@ private fun TotpChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(18.dp))
+            .totpGlassChip(selected, bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
@@ -440,20 +603,12 @@ private fun TotpCard(
     val expiring = remaining <= 5
     val sensitiveGate = rememberSensitiveGate()
 
-    Card(
+    Box(
         modifier = Modifier.fillMaxWidth()
+            .totpGlass()
             .clickable(onClick = onClick)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(20.dp)
-            ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
+        TotpGlassTopHighlight()
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandIconView(
@@ -574,8 +729,7 @@ private fun TotpEmptyState(
     ) {
         Box(
             modifier = Modifier.size(76.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF0A84FF).copy(alpha = 0.12f)),
+                .totpGlass(CircleShape, shadowElevation = 5.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -653,9 +807,14 @@ private fun TotpDetailSheet(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(
-                text = when {
-                    code == null -> "密钥无效"
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .totpGlass(shadowElevation = 4.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Text(
+                    text = when {
+                        code == null -> "密钥无效"
                     revealed -> TotpLogic.formatCode(code)
                     else -> "••• •••"
                 },
@@ -682,6 +841,7 @@ private fun TotpDetailSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
+            }
             if (item.payload.note.isNotBlank()) {
                 Spacer(Modifier.height(14.dp))
                 Text("备注", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -883,6 +1043,7 @@ private fun TotpEditorSheet(
                     singleLine = false,
                     minLines = 2,
                     shape = RoundedCornerShape(16.dp),
+                    colors = totpGlassFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
@@ -973,6 +1134,7 @@ private fun TotpEditorSheet(
                 placeholder = { Text("如：GitHub") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -982,6 +1144,7 @@ private fun TotpEditorSheet(
                 label = { Text("发行方 / 应用名称") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -992,6 +1155,7 @@ private fun TotpEditorSheet(
                 placeholder = { Text("邮箱或用户名") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -1024,6 +1188,7 @@ private fun TotpEditorSheet(
                     }
                 },
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -1044,6 +1209,7 @@ private fun TotpEditorSheet(
                     label = { Text("计数器") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
+                    colors = totpGlassFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1051,7 +1217,8 @@ private fun TotpEditorSheet(
             Text("算法", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TotpAlgorithm.entries.forEach { algo ->
@@ -1074,6 +1241,7 @@ private fun TotpEditorSheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -1083,6 +1251,7 @@ private fun TotpEditorSheet(
                 label = { Text("备注（可选）") },
                 singleLine = false,
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -1092,6 +1261,7 @@ private fun TotpEditorSheet(
                 label = { Text("标签（逗号分隔，可选）") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = totpGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1192,6 +1362,7 @@ private fun TotpEditorSheet(
                     placeholder = { Text("搜索品牌或编号，如 Binance / 1003") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
+                    colors = totpGlassFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
@@ -1204,13 +1375,16 @@ private fun TotpEditorSheet(
                     gridItems(pickerBrands) { brand ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable {
+                            modifier = Modifier
+                                .totpGlass(RoundedCornerShape(16.dp), shadowElevation = 3.dp)
+                                .clickable {
                                 iconId = brand.id
                                 customIconBase64 = null
                                 if (title.isBlank()) title = brand.name
                                 if (issuer.isBlank()) issuer = brand.name
                                 showIconPicker = false
-                            }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp)
                         ) {
                             BrandIconView(
                                 title = brand.name,

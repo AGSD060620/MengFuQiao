@@ -63,35 +63,6 @@ data class VaultEntryEntity(
 )
 
 /**
- * M9+ AutofillService 预留表：解耦用户标题与机器匹配 URI（M8 仅占位，不实现自动填充逻辑）
- */
-@Entity(
-    tableName = "vault_entry_uris",
-    foreignKeys = [
-        ForeignKey(
-            entity = VaultEntryEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["entryId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index(value = ["entryId"]), Index(value = ["uriHash"])]
-)
-data class VaultEntryUriEntity(
-    @PrimaryKey(autoGenerate = true)
-    val uriId: Long = 0L,
-    val entryId: Long,
-    val uriValue: String,
-    val uriType: Int,
-    val uriHash: String,
-    val isAutoLearned: Boolean = false,
-    val lastMatchedAt: Long = 0L
-)
-
-
-
-
-/**
  * 阶段4 标签（v4 新增）：标签名只存密文 nameEnc（v2 格式，AAD 绑标签 id，
  * 参照 categories.nameEnc 做法），明文仅在解锁态内存中出现。
  * 因密文带随机 IV 无法建明文唯一索引，去重在解锁态内存按解密名完成。
@@ -132,9 +103,10 @@ data class EntryTagEntity(
 )
 
 /**
- * 保险库元数据（单行，id 固定 1）：KDF 参数、主密码 Salt、被包裹的 DEK。
- * 不含任何明文秘密；wrappedDekByMaster 由主密码 Argon2id 派生 KEK 包裹，
- * wrappedDekByDevice 为 Keystore 设备密钥包裹副本（阶段3 生物识别门控）。
+ * 保险库元数据（单行，id 固定 1）：被包裹的 DEK，不含任何明文秘密。
+ * wrappedDekByDevice 为 v2 设备密钥包裹（值带 "v2:" 前缀，指纹/锁屏密码
+ * CryptoObject 解封）；kdf*/masterSalt/wrappedDekByMaster* 为旧主密码包裹
+ * 遗留字段，仅存量过渡期存在，过渡成功后置空（保留列避免数据库迁移）。
  */
 @Entity(tableName = "vault_meta")
 data class VaultMetaEntity(

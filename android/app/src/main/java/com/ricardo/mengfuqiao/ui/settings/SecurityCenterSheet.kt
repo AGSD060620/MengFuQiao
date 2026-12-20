@@ -45,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -75,8 +77,14 @@ fun SecurityCenterSheet(
     onOpened: () -> Unit
 ) {
     LaunchedEffect(Unit) { onOpened() }
+    // TopSheet 底面为不透明 surface，卡片用更实的玻璃卡配方（同设置弹窗）
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val outlineSubtle = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val outlineSubtle = if (isDark) {
+        Color.White.copy(alpha = 0.09f)
+    } else {
+        Color(0xFF0D0D0D).copy(alpha = 0.07f)
+    }
     val scoreColor = when {
         report.score >= 90 -> Color(0xFF34C759)
         report.score >= 75 -> Color(0xFF30B0C7)
@@ -120,7 +128,13 @@ fun SecurityCenterSheet(
                         color = muted
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(glassCardBrush(isDark))
+                        .border(1.dp, glassEdgeBrush(isDark), CircleShape)
+                ) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭")
                 }
             }
@@ -136,9 +150,12 @@ fun SecurityCenterSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(0.5.dp, outlineSubtle, RoundedCornerShape(22.dp))
+                        .glassPanel(
+                            isDark = isDark,
+                            shape = RoundedCornerShape(24.dp),
+                            elevation = 10.dp,
+                            brush = glassCardBrush(isDark)
+                        )
                         .padding(18.dp)
                 ) {
                     Box(
@@ -223,9 +240,12 @@ fun SecurityCenterSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(0.5.dp, outlineSubtle, RoundedCornerShape(18.dp))
+                        .glassPanel(
+                            isDark = isDark,
+                            shape = RoundedCornerShape(24.dp),
+                            elevation = 8.dp,
+                            brush = glassCardBrush(isDark)
+                        )
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     report.checks.forEachIndexed { idx, check ->
@@ -251,8 +271,27 @@ fun SecurityCenterSheet(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(tint.copy(alpha = 0.14f)),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                tint.copy(alpha = if (isDark) 0.26f else 0.18f),
+                                                tint.copy(alpha = if (isDark) 0.14f else 0.09f)
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(
+                                                    alpha = if (isDark) 0.28f else 0.65f
+                                                ),
+                                                tint.copy(alpha = if (isDark) 0.22f else 0.16f)
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -287,9 +326,12 @@ fun SecurityCenterSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(0.5.dp, outlineSubtle, RoundedCornerShape(18.dp))
+                            .glassPanel(
+                                isDark = isDark,
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = 8.dp,
+                                brush = glassCardBrush(isDark)
+                            )
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
                         report.issues.forEachIndexed { idx, issue ->
@@ -361,9 +403,12 @@ fun SecurityCenterSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(0.5.dp, outlineSubtle, RoundedCornerShape(18.dp))
+                            .glassPanel(
+                                isDark = isDark,
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = 8.dp,
+                                brush = glassCardBrush(isDark)
+                            )
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
                         events.take(30).forEachIndexed { idx, event ->

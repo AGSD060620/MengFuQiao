@@ -2,7 +2,9 @@
 
 本地离线密码与数字保险库管理器。所有数据只存在你的手机上，纯本地、零网络、端到端本地加密。
 
-**最新版本：v2.1.1** · [下载 APK](https://github.com/AGSD060620/MengFuQiao/releases/latest)
+**最新版本：v2.1.2** · [下载 APK](https://github.com/AGSD060620/MengFuQiao/releases/latest)
+
+> v2.1.2：同项目多账号堆叠合并显示（浮生/若梦），自定义资产文字图标（名字前两字）可改名，智能转换导入新增 AI 提示词一键复制。
 
 ## 功能
 

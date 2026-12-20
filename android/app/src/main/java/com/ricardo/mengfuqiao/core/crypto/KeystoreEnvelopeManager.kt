@@ -22,10 +22,10 @@ data class WrappedDekResult(
 /**
  * 旧版无认证 KEK 管理器（别名 "laclave_kek"，与 v1.1.5 信封契约对齐）。
  *
- * 阶段3 起本管理器只允许出现在两处：LegacyV1ToRoomMigrator 的迁移/首次生成，
- * 以及主密码未设置时经指纹/锁屏认证后的一次性 bootstrap。主密码设置完成
- * （vault_meta 就绪）后，调用方必须清除 DataStore key_wrap 并 deleteLegacyKey()，
- * 彻底消除无认证解封 DEK 的路径；日常解锁走主密码或 BiometricKeyManager 绑定密钥。
+ * 本管理器只允许出现在两处：LegacyV1ToRoomMigrator 的旧数据迁移，
+ * 以及存量过渡时经指纹/锁屏 UI 认证后的一次性解封。v2 设备包裹就绪后，
+ * 调用方必须清除 DataStore key_wrap 并 deleteLegacyKey()，彻底消除无认证
+ * 解封 DEK 的路径；日常解锁只走 DeviceKeyManager（指纹/锁屏密码）。
  */
 @OptIn(ExperimentalEncodingApi::class)
 object KeystoreEnvelopeManager {
@@ -97,7 +97,7 @@ object KeystoreEnvelopeManager {
         KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }.containsAlias(KEY_ALIAS)
     }.getOrDefault(false)
 
-    /** 主密码就绪后删除旧无认证 KEK，使残留 key_wrap 副本也无法再解封 DEK */
+    /** v2 设备包裹就绪后删除旧无认证 KEK，使残留 key_wrap 副本也无法再解封 DEK */
     fun deleteLegacyKey() {
         runCatching {
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }

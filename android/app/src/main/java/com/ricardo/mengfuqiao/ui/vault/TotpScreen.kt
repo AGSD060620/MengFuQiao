@@ -609,7 +609,8 @@ private fun TotpDetailSheet(
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onCopyCode: (String) -> Unit
+    onCopyCode: (String) -> Unit,
+    onNextCounter: () -> Unit = {}
 ) {
     val code = remember(item, nowMs / 1000L) { TotpLogic.codeAt(item, nowMs) }
     val remaining = TotpLogic.remainingSeconds(item.payload.periodSeconds, nowMs)

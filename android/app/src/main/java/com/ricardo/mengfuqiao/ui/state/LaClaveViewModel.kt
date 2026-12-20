@@ -1133,6 +1133,56 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
+    // ---- 阶段9：安全事件（只记事件类型/计数 detail/时间，不记秘密）----
+
+    /**
+     * 记录一条安全事件：detail 先经 SecurityEventSanitizer 过滤再落盘，
+     * 仅保留最近 500 条；解锁态下同步刷新界面事件列表。
+     * 记录失败绝不影响解锁/导出等主流程（吞掉异常）。
+     */
+    private fun recordSecurityEvent(type: SecurityEventType, detail: String = "") {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    db.vaultDao().insertSecurityEvent(
+                        SecurityEventEntity(
+                            type = type.name,
+                            detail = SecurityEventSanitizer.sanitizeDetail(detail),
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                    db.vaultDao().pruneSecurityEvents()
+                }
+                loadSecurityEvents()
+            }
+        }
+    }
+
+    /** 安全中心打开时调用：记一条检测事件（detail 为评分计数），并刷新列表 */
+    fun refreshSecurityEvents(detail: String) {
+        recordSecurityEvent(SecurityEventType.SECURITY_SCAN, detail)
+    }
+
+    /** 加载最近安全事件到界面状态；锁定态不持有事件列表 */
+    private suspend fun loadSecurityEvents() {
+        val records = withContext(Dispatchers.IO) {
+            db.vaultDao().getRecentSecurityEvents().map { entity ->
+                SecurityEventRecord(
+                    id = entity.id,
+                    type = runCatching {
+                        SecurityEventType.valueOf(entity.type)
+                    }.getOrNull(),
+                    typeName = entity.type,
+                    detail = entity.detail,
+                    createdAt = entity.createdAt
+                )
+            }
+        }
+        _uiState.update { state ->
+            if (state.isAuthPassed) state.copy(securityEvents = records) else state
+        }
+    }
+
     /**
      * 锁定：内存 DEK 与明文缓存清零，UI 状态不保留任何敏感内容
      * （明文列表、编辑草稿、导入载荷、待导出内容一并清除；

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AssignmentReturned
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.ManageSearch
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.ricardo.mengfuqiao.ui.components.LaClaveInputBox
 import com.ricardo.mengfuqiao.ui.components.LaClaveModalContainer
 import com.ricardo.mengfuqiao.ui.components.jellyClickable
+import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
 import com.ricardo.mengfuqiao.data.backup.BackupCryptoService
 import com.ricardo.mengfuqiao.data.backup.RestoreMode
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogMode
@@ -63,6 +66,29 @@ import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
 import com.ricardo.mengfuqiao.ui.theme.LocalLaClaveDimens
 import com.ricardo.mengfuqiao.ui.theme.adaptAccentColor
 import com.ricardo.mengfuqiao.ui.theme.onAccentColor
+
+/**
+ * 智能转换导入的 AI 提示词：用户复制后连同账号密码发给任意 AI，
+ * AI 按梦浮桥段落格式输出，再粘贴回弹窗识别解析。
+ * 注意第二、三行不带括号，解析器只剥离「账号:」「密码:」前缀。
+ */
+private const val SMART_CONVERT_AI_PROMPT = """请把我提供的账号密码整理成「梦浮桥」智能转换导入的段落格式，严格遵守以下规则：
+- 每条记录为一个段落，共三行：第一行只写标题；第二行写「账号:xxx」；第三行写「密码:xxx」。其中 xxx 替换为实际账号或密码，冒号使用英文冒号，且不要加括号。
+- 如有附加信息，写在第四行，直接写附加信息原文，不要加标签；没有附加信息时省略第四行。
+- 段落之间空一行。
+- 标题相同的记录表示同一项目的多个账号：每条都保持原标题，不要改名，不要添加编号或后缀。
+- 账号、密码和附加信息保持原文，不要改动大小写、符号或内容；某项缺失时保留对应行并在冒号后留空，不要编造。
+- 只输出整理后的格式内容，不要解释、不要代码块、不要编号，不要添加任何前后缀文字。
+
+格式示例：
+标题
+账号:xxx
+密码:xxx
+
+标题
+账号:yyy
+密码:yyy
+附加信息原文"""
 
 @Composable
 fun CryptoBackupDialogs(
@@ -146,6 +172,7 @@ fun CryptoBackupDialogs(
         ) { mode ->
         when (mode) {
             CryptoDialogMode.SMART_CONVERT -> {
+                val context = LocalContext.current
                 Column(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
@@ -165,18 +192,61 @@ fun CryptoBackupDialogs(
                 LaClaveInputBox(
                     value = smartText,
                     onValueChange = { smartText = it },
-                    placeholder = "标题1\n(账号:)xxx\n(密码:)xxx\n(附加信息们)\n\n标题2\n...\n(段落间需空行，仅支持追加导入)",
+                    placeholder = "标题1\n账号:xxx\n密码:xxx\n附加信息\n\n标题2\n...\n(段落间需空行，仅支持追加导入)",
                     isDark = isDark,
                     singleLine = false,
                     autoFocus = state.isOpen,
-                    minHeight = 160.dp,
-                    maxHeight = 230.dp,
+                    minHeight = 140.dp,
+                    maxHeight = 200.dp,
                     internalScroll = true,
                     cornerRadius = 16.dp,
                     fontSize = dimens.textSm,
                     fontFamily = FontFamily.Monospace
                 )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (state.isOpen) 1f else 0.6f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(smartConvertTint.copy(alpha = 0.14f))
+                        .jellyClickable(enabled = state.isOpen) {
+                            // 提示词本身不含敏感信息，不标记敏感；给足粘贴时间，
+                            // 仍走现有剪贴板的自动清除（上限 30 分钟）。
+                            val copied = SecureClipboardManager.copySensitive(
+                                context,
+                                SMART_CONVERT_AI_PROMPT,
+                                markSensitive = false,
+                                clearDelayMs = 1_800_000L
+                            )
+                            onShowAlert(
+                                if (copied) {
+                                    "AI提示词已复制，连同账号密码发给任意AI即可"
+                                } else {
+                                    "复制失败，请重试"
+                                }
+                            )
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            tint = smartConvertTint,
+                            modifier = Modifier.size(dimens.iconSm)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "一键复制AI提示词",
+                            fontSize = dimens.textSm,
+                            fontWeight = LaClaveBoldWeight,
+                            color = smartConvertTint
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp)) {
                     ModalActionButton("取消", cancelBg, primaryText, Modifier.weight(1f), enabled = state.isOpen, onClick = onDismiss)
                     ModalActionButton("识别解析", smartConvertTint, onAccent, Modifier.weight(1f), enabled = state.isOpen) {

@@ -3,6 +3,7 @@ package com.ricardo.mengfuqiao
 import com.ricardo.mengfuqiao.core.crypto.CryptoJson
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.backup.BackupCryptoService
+import com.ricardo.mengfuqiao.data.backup.RestoreLogic
 import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.vault.ASSET_CATEGORY_NAME
 import com.ricardo.mengfuqiao.data.vault.AssetField
@@ -12,7 +13,6 @@ import com.ricardo.mengfuqiao.data.vault.AssetPayload
 import com.ricardo.mengfuqiao.data.vault.AssetTemplates
 import com.ricardo.mengfuqiao.data.vault.AssetType
 import com.ricardo.mengfuqiao.data.vault.ExpiryStatus
-import com.ricardo.mengfuqiao.data.vault.VaultRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -448,7 +448,7 @@ class Stage5VaultAssetTest {
         val oldLogin = PassNoteDto(
             id = 42L, title = "旧账号", category = "社交", account = "user"
         )
-        val merged = VaultRepository.mergeNotesPreservingUris(
+        val merged = RestoreLogic.mergeNotes(
             listOf(localAsset), listOf(oldLogin)
         )
         assertEquals(1, merged.size)
@@ -458,7 +458,7 @@ class Stage5VaultAssetTest {
         // 新导入资产归入系统分类且不带 URI；同类型覆盖保留收藏与标签并集
         val importedAsset = AssetLogic.toDto(bankCard(id = 43L))
             .copy(category = "随便什么分类", uris = listOf("https://example.com"))
-        val merged2 = VaultRepository.mergeNotesPreservingUris(
+        val merged2 = RestoreLogic.mergeNotes(
             emptyList(), listOf(importedAsset)
         )
         assertEquals(ASSET_CATEGORY_NAME, merged2[0].category)
@@ -467,7 +467,7 @@ class Stage5VaultAssetTest {
         val updatedAsset = AssetLogic.toDto(
             bankCard(id = 42L).copy(tags = listOf("新标签"))
         )
-        val merged3 = VaultRepository.mergeNotesPreservingUris(
+        val merged3 = RestoreLogic.mergeNotes(
             listOf(localAsset), listOf(updatedAsset)
         )
         assertTrue(merged3[0].isFavorite)

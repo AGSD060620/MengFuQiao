@@ -13,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 阶段9 单测：弱/重复/旧/空密码真实检测、评分扣分、状态检测项
- * （主密码/指纹/锁定/截屏/剪贴板/备份新鲜度/自动填充）、
+ * 安全中心单测：弱/重复/旧/空密码真实检测、评分扣分、状态检测项
+ * （设备认证绑定/锁定/截屏/剪贴板/备份新鲜度）、
  * 安全事件 detail 过滤（不记秘密）。
  */
 class Stage9SecurityCenterTest {
@@ -36,19 +36,14 @@ class Stage9SecurityCenterTest {
     )
 
     private fun goodContext() = SecurityAuditContext(
-        masterPasswordSet = true,
-        masterStrengthName = "STRONG",
-        masterPasswordUpdatedAt = now - 30 * dayMs,
-        biometricEnabled = true,
-        biometricAvailable = true,
+        deviceAuthBound = true,
+        deviceAuthAvailable = true,
         autoLockSeconds = 40,
         backgroundLockSeconds = 8,
         allowScreenshot = false,
         allowPasswordCopy = false,
         clipboardClearSeconds = 60,
         lastBackupAt = now - 5 * dayMs,
-        autofillEnabled = true,
-        associationCount = 3,
         nowMs = now
     )
 
@@ -142,32 +137,29 @@ class Stage9SecurityCenterTest {
     @Test
     fun audit_statusIssuesAndChecksReflectRealSettings() {
         val ctx = goodContext().copy(
-            masterPasswordSet = false,
-            masterStrengthName = null,
-            biometricEnabled = false,
+            deviceAuthBound = false,
             autoLockSeconds = 300,
             allowScreenshot = true,
             allowPasswordCopy = true,
             clipboardClearSeconds = 300,
             lastBackupAt = 0L,
-            autofillEnabled = false,
-            associationCount = 0
         )
         val notes = listOf(login(1L, "微信", "Unique!Str0ng#Pass1"))
         val report = SecurityAudit.audit(notes, ctx)
         val kinds = report.issues.map { it.kind }.toSet()
-        assertTrue(SecurityIssueKind.MASTER_NOT_SET in kinds)
+        assertTrue(SecurityIssueKind.DEVICE_AUTH_NOT_BOUND in kinds)
         assertTrue(SecurityIssueKind.BACKUP_NEVER in kinds)
         assertTrue(SecurityIssueKind.SCREENSHOT_ALLOWED in kinds)
         assertTrue(SecurityIssueKind.PASSWORD_COPY_ALLOWED in kinds)
         assertTrue(SecurityIssueKind.CLIPBOARD_CLEAR_SLOW in kinds)
         assertTrue(SecurityIssueKind.AUTO_LOCK_SLOW in kinds)
-        // 扣分：主密码30 + 备份10 + 截屏5 + 复制3 + 剪贴板3 + 锁定5 = 56 → 44
-        // （主密码未设置时不扣指纹未启用分）
+        // 扣分：未绑定设备认证30 + 备份10 + 截屏5 + 复制3 + 剪贴板3 + 锁定5 = 56 → 44
         assertEquals(44, report.score)
-        val autofillCheck = report.checks.first { it.id == "autofill" }
-        assertEquals(SecurityCheckStatus.INFO, autofillCheck.status)
-        assertTrue(autofillCheck.detail.contains("未启用"))
+        // 状态检测项只剩真实设置项（自动填充检测已随功能删除）
+        assertEquals(
+            setOf("device_auth", "autolock", "screenshot", "clipboard", "backup"),
+            report.checks.map { it.id }.toSet()
+        )
     }
 
     @Test
@@ -190,17 +182,28 @@ class Stage9SecurityCenterTest {
     }
 
     @Test
-    fun audit_masterStrengthUnknownIsHonestNotFabricated() {
+    fun audit_deviceAuthBindingCheckReflectsRealState() {
         val notes = listOf(login(1L, "微信", "Unique!Str0ng#Pass1"))
-        val report = SecurityAudit.audit(
-            notes,
-            goodContext().copy(
-                masterStrengthName = null, masterPasswordUpdatedAt = 0L
-            )
+        val bound = SecurityAudit.audit(notes, goodContext())
+        val boundCheck = bound.checks.first { it.id == "device_auth" }
+        assertEquals(SecurityCheckStatus.GOOD, boundCheck.status)
+        assertTrue(boundCheck.detail.contains("已绑定"))
+        assertEquals(100, bound.score)
+        assertTrue(bound.checks.none { it.id == "master" })
+
+        val unbound = SecurityAudit.audit(
+            notes, goodContext().copy(deviceAuthBound = false)
         )
-        val masterCheck = report.checks.first { it.id == "master" }
-        assertTrue(masterCheck.detail.contains("下次修改主密码时评估"))
-        assertEquals(100, report.score)
+        val unboundCheck = unbound.checks.first { it.id == "device_auth" }
+        assertEquals(SecurityCheckStatus.BAD, unboundCheck.status)
+        assertTrue(unboundCheck.detail.contains("重新绑定"))
+        // 未绑定扣 30 分，其余健康 → 70
+        assertEquals(70, unbound.score)
+        assertTrue(
+            unbound.issues.any {
+                it.kind == SecurityIssueKind.DEVICE_AUTH_NOT_BOUND
+            }
+        )
     }
 
     @Test

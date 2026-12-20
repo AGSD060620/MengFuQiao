@@ -1,8 +1,5 @@
 package com.ricardo.mengfuqiao.data.vault
 
-import com.ricardo.mengfuqiao.core.autofill.AssociationLogic
-import com.ricardo.mengfuqiao.core.autofill.AssociationRecord
-import com.ricardo.mengfuqiao.core.autofill.UriNormalizer
 import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto
@@ -14,7 +11,6 @@ import com.ricardo.mengfuqiao.data.backup.StagedRestore
 import com.ricardo.mengfuqiao.data.db.LaClaveDatabase
 import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.db.dao.VaultDao
-import com.ricardo.mengfuqiao.data.db.dao.VaultEntryUriDao
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.EntryTagEntity
 import com.ricardo.mengfuqiao.data.db.entities.PasswordHistoryEntity
@@ -36,7 +32,6 @@ data class CategoryInfo(val id: Long, val name: String, val colorHex: String)
  */
 class VaultRepository(
     private val vaultDao: VaultDao,
-    private val uriDao: VaultEntryUriDao,
     /** 阶段8 原子恢复的事务边界；为空时退化为顺序写入（仅测试构造） */
     private val database: LaClaveDatabase? = null
 ) {
@@ -50,10 +45,6 @@ class VaultRepository(
     private val _categories = MutableStateFlow<List<CategoryInfo>>(emptyList())
     val categories: StateFlow<List<CategoryInfo>> = _categories.asStateFlow()
 
-    /** 阶段7 关联列表（解锁态内存，含自动记忆/最近匹配元数据；锁定清空） */
-    private val _associations = MutableStateFlow<List<AssociationRecord>>(emptyList())
-    val associations: StateFlow<List<AssociationRecord>> = _associations.asStateFlow()
-
     suspend fun unlockWithDek(dekBytes: ByteArray): List<PassNoteDto> = mutex.withLock {
         withContext(Dispatchers.IO) {
             AesGcmCipher.wipe(activeDek)
@@ -64,7 +55,6 @@ class VaultRepository(
             val decrypted = loadNotesLocked(copy, entities)
             _notes.value = decrypted
             refreshCategoriesLocked()
-            refreshAssociationsLocked(copy)
             // 阶段2：解锁后渐进重加密旧格式字段为 v2(AAD)，逐条原子 upsert，中断下次续做；
             // 同时回填分类名密文 nameEnc（v3 双写过渡）。
             runCatching { upgradeLegacyFieldsLocked(entities, decrypted, copy) }
@@ -73,14 +63,13 @@ class VaultRepository(
         }
     }
 
-    /** 全量解密条目并拼装 URI 绑定与标签（标签名密文仅在此解锁态内存中解密） */
+    /** 全量解密条目并拼装标签（标签名密文仅在此解锁态内存中解密） */
     private suspend fun loadNotesLocked(
         dek: ByteArray,
         entities: List<com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity>? = null
     ): List<PassNoteDto> {
         // 默认参数不能调用 suspend 函数（Kotlin 不支持），未传时在此加载
         val rows = entities ?: vaultDao.getActiveEntries()
-        val urisByEntryId = uriDao.getAllUris().groupBy { it.entryId }
         val tagNameById = vaultDao.getAllTags().mapNotNull { tag ->
             runCatching { tag.id to VaultCryptoMapper.decryptTagName(dek, tag.id, tag.nameEnc) }
                 .getOrNull()
@@ -103,18 +92,11 @@ class VaultRepository(
                 })
             }
         return rows.map { entity ->
-            val noteUris = urisByEntryId[entity.id]
-                .orEmpty()
-                .mapNotNull { row ->
-                    runCatching { VaultCryptoMapper.decryptUriValue(row, dek) }.getOrNull()
-                }
-                .distinct()
             val noteTags = tagsByEntryId[entity.id].orEmpty()
                 .mapNotNull { tagNameById[it] }
                 .distinctBy { it.lowercase() }
                 .sortedBy { it.lowercase() }
             VaultCryptoMapper.toDto(entity, dek).copy(
-                uris = noteUris,
                 tags = noteTags,
                 passwordHistory = if (entity.itemType == LOGIN_ITEM_TYPE) {
                     historyByEntryId[entity.id].orEmpty()
@@ -167,27 +149,14 @@ class VaultRepository(
         activeDek = null
         _notes.value = emptyList()
         _categories.value = emptyList()
-        _associations.value = emptyList()
     }
 
     /**
-     * 已解锁状态下复制一份 DEK（启用指纹绑定包裹、已解锁时设置主密码用）。
+     * 已解锁状态下复制一份 DEK（重新绑定指纹/锁屏密码时包裹用）。
      * 锁定状态返回 null——无认证不得取得 DEK。调用方用后必须清零副本。
      */
     suspend fun copyActiveDek(): ByteArray? = mutex.withLock {
         activeDek?.copyOf()
-    }
-
-    /**
-     * 当 AutofillAuthActivity 写入自动记忆或自动保存条目后，仅在主库已解锁时刷新内存全量列表
-     */
-    suspend fun refreshAllFromDiskIfUnlocked() = mutex.withLock {
-        val dek = activeDek ?: return@withLock
-        withContext(Dispatchers.IO) {
-            _notes.value = loadNotesLocked(dek)
-            refreshCategoriesLocked()
-            refreshAssociationsLocked(dek)
-        }
     }
 
     suspend fun upsertNote(note: PassNoteDto) = mutex.withLock {
@@ -199,7 +168,7 @@ class VaultRepository(
             val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
             val now = System.currentTimeMillis()
             // 阶段5/6：扩展资产与动态密钥统一归入系统分类（外键占位），
-            // 不进密码页分类体系、不参与自动填充 URI 绑定
+            // 不进密码页分类体系
             val isAsset = note.itemType != LOGIN_ITEM_TYPE
             val catName = if (isAsset) {
                 ASSET_CATEGORY_NAME
@@ -208,9 +177,6 @@ class VaultRepository(
             }
             val existingCat = vaultDao.getAllCategories().find { it.name == catName }
             val catColor = note.color ?: existingCat?.colorHex ?: VibrantColors.PALETTE[0]
-            val cleanUris = note.uris
-                .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
-                .distinct()
             val existingEntry = vaultDao.getEntryById(note.id)
             // 阶段6 密码历史：login 条目改密码时旧密码加密留存（见下方落盘）
             val existingNote = _notes.value.find { it.id == note.id }
@@ -242,7 +208,7 @@ class VaultRepository(
                 category = catName,
                 color = catColor,
                 updatedAt = now,
-                uris = cleanUris,
+                uris = emptyList(), // 自动填充已删除：旧备份 DTO 的 uris 不再落库/使用
                 tags = VaultListLogic.parseTagsInput(
                     VaultListLogic.formatTagsInput(note.tags)
                 ),
@@ -258,8 +224,7 @@ class VaultRepository(
                 VaultCryptoMapper.toEntity(normalizedNote, dek, now, existing = existingEntry)
                     .copy(categoryId = category.id)
             )
-            // 资产/动态密钥不参与自动填充 URI 绑定；标签与收藏与第一页一致
-            if (!isAsset) syncUrisForNote(normalizedNote, dek, now)
+            // 标签与收藏与第一页一致
             syncTagsForNote(normalizedNote, dek, now)
             // 阶段6：旧密码留存到 password_history（密文，AAD 绑定），超上限清理
             val finalNote = if (archiveOld) {
@@ -273,7 +238,6 @@ class VaultRepository(
                 normalizedNote
             }
             refreshCategoriesLocked()
-            if (!isAsset) refreshAssociationsLocked(dek)
 
             val updated = _notes.value.toMutableList()
             val idx = updated.indexOfFirst { it.id == finalNote.id }
@@ -568,157 +532,16 @@ class VaultRepository(
 
     suspend fun deleteNote(id: Long) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            // 关联与密码历史行随条目 FK 级联删除
+            checkNotNull(activeDek) { "密码库处于锁定状态" }
+            // 密码历史行随条目 FK 级联删除
             vaultDao.deleteEntryById(id)
             // 阶段4：空分类保留（分类管理显式增删），仅清理孤儿标签
             vaultDao.pruneOrphanTags()
             _notes.value = _notes.value.filterNot { it.id == id }
             refreshCategoriesLocked()
-            refreshAssociationsLocked(dek)
         }
     }
 
-    // ---- 阶段7：自动填充关联管理 ----
-
-    /** 解密全部关联行刷新内存列表（认证失败的行跳过） */
-    private suspend fun refreshAssociationsLocked(dek: ByteArray) {
-        _associations.value = uriDao.getAllUris().mapNotNull { row ->
-            runCatching {
-                AssociationRecord(
-                    uriId = row.uriId,
-                    entryId = row.entryId,
-                    uri = VaultCryptoMapper.decryptUriValue(row, dek),
-                    uriType = row.uriType,
-                    isAutoLearned = row.isAutoLearned,
-                    lastMatchedAt = row.lastMatchedAt
-                )
-            }.getOrNull()
-        }
-    }
-
-    /** 同步 _notes 中条目的 uris 列表与关联内存列表保持一致 */
-    private fun syncNoteUrisFromAssociations() {
-        val byEntry = _associations.value.groupBy { it.entryId }
-        _notes.value = _notes.value.map { note ->
-            if (note.itemType == LOGIN_ITEM_TYPE) {
-                note.copy(
-                    uris = byEntry[note.id].orEmpty().map { it.uri }.distinct()
-                )
-            } else {
-                note
-            }
-        }
-    }
-
-    /**
-     * 新增关联（手动）。同一目标可关联多个账号（多账号选择）；
-     * 同一账号重复关联同一目标拒绝。返回 null 成功，否则错误文案。
-     */
-    suspend fun addAssociation(
-        entryId: Long,
-        rawInput: String,
-        forceType: Int? = null
-    ): String? = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            val note = _notes.value.find { it.id == entryId }
-                ?: return@withContext "账号不存在"
-            if (note.itemType != LOGIN_ITEM_TYPE) {
-                return@withContext "只有账号密码条目可关联应用/网址"
-            }
-            when (val result = AssociationLogic.validate(
-                rawInput, entryId, _associations.value, forceType = forceType
-            )) {
-                is AssociationLogic.ValidationResult.Invalid -> result.message
-                is AssociationLogic.ValidationResult.Valid -> {
-                    uriDao.upsertUriIdempotent(
-                        VaultCryptoMapper.toUriEntity(
-                            entryId = entryId,
-                            normalizedUri = result.normalizedUri,
-                            uriType = result.uriType,
-                            dekBytes = dek,
-                            isAutoLearned = false
-                        )
-                    )
-                    refreshAssociationsLocked(dek)
-                    syncNoteUrisFromAssociations()
-                    null
-                }
-            }
-        }
-    }
-
-    /** 编辑关联：可改目标与所属账号；编辑后转为手动关联 */
-    suspend fun updateAssociation(
-        uriId: Long,
-        entryId: Long,
-        rawInput: String,
-        forceType: Int? = null
-    ): String? = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            val existing = _associations.value.find { it.uriId == uriId }
-                ?: return@withContext "关联不存在"
-            val note = _notes.value.find { it.id == entryId }
-                ?: return@withContext "账号不存在"
-            if (note.itemType != LOGIN_ITEM_TYPE) {
-                return@withContext "只有账号密码条目可关联应用/网址"
-            }
-            when (val result = AssociationLogic.validate(
-                rawInput, entryId, _associations.value,
-                excludeUriId = uriId, forceType = forceType
-            )) {
-                is AssociationLogic.ValidationResult.Invalid -> result.message
-                is AssociationLogic.ValidationResult.Valid -> {
-                    if (existing.entryId != entryId ||
-                        existing.uri != result.normalizedUri
-                    ) {
-                        uriDao.deleteByUriId(uriId)
-                        uriDao.upsertUriIdempotent(
-                            VaultCryptoMapper.toUriEntity(
-                                entryId = entryId,
-                                normalizedUri = result.normalizedUri,
-                                uriType = result.uriType,
-                                dekBytes = dek,
-                                isAutoLearned = false,
-                                nowMs = existing.lastMatchedAt
-                                    .takeIf { it > 0L }
-                                    ?: System.currentTimeMillis()
-                            )
-                        )
-                    }
-                    refreshAssociationsLocked(dek)
-                    syncNoteUrisFromAssociations()
-                    null
-                }
-            }
-        }
-    }
-
-    /** 解除单条关联 */
-    suspend fun removeAssociation(uriId: Long) = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            uriDao.deleteByUriId(uriId)
-            refreshAssociationsLocked(dek)
-            syncNoteUrisFromAssociations()
-        }
-    }
-
-    /** 批量解除全部自动记忆关联（手动关联不受影响）；返回解除条数 */
-    suspend fun clearAutoLearnedAssociations(): Int = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
-            val count = _associations.value.count { it.isAutoLearned }
-            if (count > 0) {
-                uriDao.deleteAutoLearnedUris()
-                refreshAssociationsLocked(dek)
-                syncNoteUrisFromAssociations()
-            }
-            count
-        }
-    }
 
     /** 合并导入（智能转换等既有入口）：与备份合并恢复走同一原子路径 */
     suspend fun mergeImportedNotes(imported: List<PassNoteDto>) {
@@ -729,7 +552,7 @@ class VaultRepository(
      * 阶段8 原子恢复：先在内存算出完整暂存集并预加密全部实体（失败时
      * 尚未触碰数据库），再在单一 Room 事务内写入并回读校验条目数与
      * 规范哈希；任一步失败事务整体回滚，现有保险库不被覆盖，
-     * 内存状态保持原样。vault_meta（主密码/指纹包裹）不受恢复影响，
+     * 内存状态保持原样。vault_meta（设备认证包裹）不受恢复影响，
      * 恢复条目以当前 DEK 重新加密落盘。
      */
     suspend fun restoreImportedNotes(
@@ -740,7 +563,9 @@ class VaultRepository(
             val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
             val current = _notes.value
             val now = System.currentTimeMillis()
+            // 自动填充已删除：剥离旧备份 DTO 的 uris，不落库、不参与回读哈希校验
             val finalNotes = RestoreLogic.buildFinalNotes(current, imported, mode, now)
+                .map { it.copy(uris = emptyList()) }
             val summary = RestoreLogic.summarize(current, imported, finalNotes, mode)
 
             // 预加密：加密/映射失败发生在写库之前，现有库原样保留
@@ -760,7 +585,6 @@ class VaultRepository(
                 val writeBlock: suspend () -> Unit = {
                     if (mode == RestoreMode.REPLACE) {
                         vaultDao.clearAllPasswordHistory()
-                        vaultDao.clearAllUris()
                         vaultDao.clearAllEntryTags()
                         vaultDao.clearAllEntries()
                         vaultDao.clearAllTags()
@@ -769,7 +593,6 @@ class VaultRepository(
                     vaultDao.saveCategoriesAndEntries(categories, entities)
                     for (note in stagedNotes) {
                         if (note.itemType == LOGIN_ITEM_TYPE) {
-                            syncUrisForNote(note, dek, now)
                             syncHistoryForNoteLocked(dek, note)
                         }
                         syncTagsForNote(note, dek, now)
@@ -796,7 +619,6 @@ class VaultRepository(
             // 事务提交成功后才切换内存状态（以落盘为准回读，历史 id 已重分配）
             _notes.value = loadNotesLocked(dek)
             refreshCategoriesLocked()
-            refreshAssociationsLocked(dek)
             summary
         }
     }
@@ -812,30 +634,4 @@ class VaultRepository(
         }
     }
 
-    private suspend fun syncUrisForNote(note: PassNoteDto, dekBytes: ByteArray, nowMs: Long) {
-        val uriEntities = note.uris.mapNotNull { raw ->
-            val (normalized, uriType) = UriNormalizer.normalizeAnyUri(raw) ?: return@mapNotNull null
-            VaultCryptoMapper.toUriEntity(
-                entryId = note.id,
-                normalizedUri = normalized,
-                uriType = uriType,
-                dekBytes = dekBytes,
-                isAutoLearned = false,
-                nowMs = nowMs
-            )
-        }
-        uriDao.replaceUrisForEntry(note.id, uriEntities)
-    }
-
-    companion object {
-        /**
-         * 合并外部/老版本备份时保留同 id 条目的本地既有 URI 绑定
-         * （实现见 RestoreLogic，此处保留既有调用入口）
-         */
-        fun mergeNotesPreservingUris(
-            existingNotes: List<PassNoteDto>,
-            importedNotes: List<PassNoteDto>
-        ): List<PassNoteDto> =
-            RestoreLogic.mergeNotesPreservingUris(existingNotes, importedNotes)
-    }
 }

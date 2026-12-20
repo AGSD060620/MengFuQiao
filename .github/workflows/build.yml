@@ -17,7 +17,7 @@ jobs:
           python3 - << 'PYEOF'
           import base64, os, glob, urllib.request
           # 未改动的二进制资源（启动图、字体、gradle-wrapper 等）从原项目仓库拉取
-          upstream = ['android/app/src/main/res/drawable-land-hdpi/splash.png', 'android/app/src/main/res/drawable-land-mdpi/splash.png', 'android/app/src/main/res/drawable-land-xhdpi/splash.png', 'android/app/src/main/res/drawable-land-xxhdpi/splash.png', 'android/app/src/main/res/drawable-land-xxxhdpi/splash.png', 'android/app/src/main/res/drawable-nodpi/laclave_bgr2.png', 'android/app/src/main/res/drawable-nodpi/laclave_logo.png', 'android/app/src/main/res/drawable-port-hdpi/splash.png', 'android/app/src/main/res/drawable-port-mdpi/splash.png', 'android/app/src/main/res/drawable-port-xhdpi/splash.png', 'android/app/src/main/res/drawable-port-xxhdpi/splash.png', 'android/app/src/main/res/drawable-port-xxxhdpi/splash.png', 'android/app/src/main/res/drawable/laclave_bgr1.png', 'android/app/src/main/res/font/pacifico_regular.ttf', 'android/gradle/wrapper/gradle-wrapper.jar']
+          upstream = ['android/gradle/wrapper/gradle-wrapper.jar']
           for path in upstream:
               os.makedirs(os.path.dirname(path), exist_ok=True)
               url = 'https://raw.githubusercontent.com/nexen33/LaClaveApp/main/' + path

@@ -13,7 +13,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -53,12 +53,15 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,6 +84,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,7 +106,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ricardo.mengfuqiao.ui.theme.ExemptLargeOnlyFontScale
+import com.ricardo.mengfuqiao.ui.theme.GlassLevel
 import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
+import com.ricardo.mengfuqiao.ui.theme.LaClaveDesign
+import com.ricardo.mengfuqiao.ui.theme.LaClaveGlass
+import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import com.ricardo.mengfuqiao.ui.theme.LocalLaClaveDimens
 import com.ricardo.mengfuqiao.ui.theme.adaptAccentColor
 import com.ricardo.mengfuqiao.ui.theme.onAccentColor
@@ -138,6 +146,171 @@ fun Modifier.jellyClickable(
             indication = null,
             onClick = onClick
         )
+}
+
+/** 内侧高光线贴哪条自由边：普通卡片/弹窗贴顶边；从顶部垂下的面板（TopSheet）贴底边 */
+enum class GlassHighlightEdge { Top, Bottom, None }
+
+/**
+ * 液态玻璃容器修饰符：柔和阴影 + 半透明磨砂渐变底 + 渐变描边（顶部高光）+ 内侧高光线，
+ * 与底部 LiquidGlassTabBar 同一套 token（见 ui.theme.LaClaveGlass / GlassLevel）。
+ *
+ * 用法（卡片/设置分组/弹窗底统一套这一层，不要再手写 surfaceContainer 实色 + border）：
+ * ```
+ * Box(Modifier.liquidGlass(isDark, RoundedCornerShape(LaClaveDesign.radiusCard))) { ... }
+ * // 设置分组：GlassCard(isDark = isDark, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) { 行; GlassDivider(isDark, insetStart = 47.dp); 行 }
+ * // 选中 chip：Modifier.liquidGlass(isDark, CircleShape, GlassLevel.Indicator)；未选中用 GlassLevel.Subtle
+ * ```
+ * 注意顺序：本修饰符已 clip 到 [shape]，clickable 放在它之后（指示器为 null 时无水波纹问题），
+ * padding 放在 clickable 之后才能让整卡可点。输入框等凹陷面不要套（见 GlassLevel 说明）。
+ * 本修饰符不设文字色：未显式设色的文字请用 GlassCard（已注入 LocalContentColor），或自取 token 的 contentColor。
+ *
+ * @param elevation 覆盖 token 默认阴影（如弹窗进出场按进度缩放）；null 用 token 值，0.dp 无阴影。
+ */
+fun Modifier.liquidGlass(
+    isDark: Boolean,
+    shape: Shape = RoundedCornerShape(LaClaveDesign.radiusCard),
+    level: GlassLevel = GlassLevel.Standard,
+    elevation: Dp? = null,
+    highlightEdge: GlassHighlightEdge = GlassHighlightEdge.Top
+): Modifier {
+    val tokens = LaClaveGlass.tokens(isDark, level)
+    val shadowElevation = elevation ?: tokens.shadowElevation
+    return this
+        .then(
+            if (shadowElevation > 0.dp) {
+                Modifier.shadow(
+                    elevation = shadowElevation,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = tokens.shadowColor,
+                    spotColor = tokens.shadowColor
+                )
+            } else Modifier
+        )
+        .clip(shape)
+        .background(tokens.containerBrush)
+        .border(width = tokens.borderWidth, brush = tokens.edgeBrush, shape = shape)
+        .then(
+            if (highlightEdge != GlassHighlightEdge.None && tokens.highlightAlpha > 0f) {
+                Modifier.drawWithContent {
+                    // 高光线画在底纹之上、内容之下，不压文字
+                    val inset = minOf(LaClaveGlass.highlightInset.toPx(), size.width * 0.28f)
+                    val y = if (highlightEdge == GlassHighlightEdge.Top) {
+                        1.5.dp.toPx()
+                    } else {
+                        size.height - 1.5.dp.toPx()
+                    }
+                    drawLine(
+                        brush = tokens.innerHighlightBrush,
+                        start = Offset(inset, y),
+                        end = Offset(size.width - inset, y),
+                        strokeWidth = LaClaveGlass.highlightHeight.toPx()
+                    )
+                    drawContent()
+                }
+            } else Modifier
+        )
+}
+
+/** [liquidGlass] 的免 isDark 版：深浅色取 [LocalIsDarkTheme]（LaClaveTheme 已注入） */
+fun Modifier.liquidGlass(
+    shape: Shape = RoundedCornerShape(LaClaveDesign.radiusCard),
+    level: GlassLevel = GlassLevel.Standard,
+    elevation: Dp? = null,
+    highlightEdge: GlassHighlightEdge = GlassHighlightEdge.Top
+): Modifier = composed {
+    liquidGlass(LocalIsDarkTheme.current, shape, level, elevation, highlightEdge)
+}
+
+/**
+ * 玻璃卡片：列表卡/设置分组卡的统一容器（Standard 层，圆角 [LaClaveDesign.radiusCard]）。
+ * 设置分组传 `contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)`，
+ * 行间分隔用 [GlassDivider]；弹窗类浮层传 `level = GlassLevel.Elevated`。
+ */
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    isDark: Boolean = LocalIsDarkTheme.current,
+    shape: Shape = RoundedCornerShape(LaClaveDesign.radiusCard),
+    level: GlassLevel = GlassLevel.Standard,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .liquidGlass(isDark, shape, level)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else Modifier
+            )
+            .padding(contentPadding)
+    ) {
+        // 玻璃面不是 Surface，不注入的话未显式设色的文字会落回默认黑色（深色下不可读）
+        CompositionLocalProvider(
+            LocalContentColor provides LaClaveGlass.tokens(isDark, level).contentColor,
+            content = { content() }
+        )
+    }
+}
+
+/** 玻璃面上的行间分隔线；[insetStart] 对齐图标后的文字起点（如设置行 47.dp） */
+@Composable
+fun GlassDivider(
+    isDark: Boolean = LocalIsDarkTheme.current,
+    insetStart: Dp = 0.dp,
+    modifier: Modifier = Modifier
+) {
+    HorizontalDivider(
+        color = LaClaveGlass.tokens(isDark).dividerColor,
+        thickness = 1.dp,
+        modifier = modifier.padding(start = insetStart)
+    )
+}
+
+/**
+ * 玻璃 chip：选中 = 导航栏同款玻璃胶囊（Indicator），未选中 = 内嵌玻璃（Subtle）。
+ * 分类/标签/排序等筛选 chip 统一用它，不要再手写实色底。
+ */
+@Composable
+fun GlassChip(
+    text: String,
+    selected: Boolean,
+    isDark: Boolean = LocalIsDarkTheme.current,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val dimens = LocalLaClaveDimens.current
+    val tokens = LaClaveGlass.tokens(isDark)
+    Box(
+        modifier = modifier
+            .liquidGlass(
+                isDark,
+                CircleShape,
+                if (selected) GlassLevel.Indicator else GlassLevel.Subtle
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = dimens.textSm,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) tokens.contentColor else tokens.mutedContentColor,
+            maxLines = 1
+        )
+    }
 }
 
 /**
@@ -636,7 +809,7 @@ fun LaClaveModalContainer(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(90f)
-            .background(Color.Black.copy(alpha = 0.6f * p))
+            .background(Color.Black.copy(alpha = LaClaveGlass.scrimAlphaModal * p))
             .imePadding()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -648,7 +821,8 @@ fun LaClaveModalContainer(
     ) {
         val topPad = if (topOffsetFraction != null) maxHeight * topOffsetFraction else 0.dp
         ExemptLargeOnlyFontScale {
-            Surface(
+            // 弹窗底：Elevated 玻璃（与导航栏同质感、不透明度更高压住遮罩后的正文）
+            Column(
                 modifier = Modifier
                     .padding(top = topPad)
                     .fillMaxWidth(widthFraction)
@@ -658,18 +832,21 @@ fun LaClaveModalContainer(
                         scaleX = cardScale
                         scaleY = cardScale
                     }
+                    .liquidGlass(
+                        isDark,
+                        RoundedCornerShape(cornerRadius),
+                        GlassLevel.Elevated,
+                        elevation = 20.dp * p
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {},
-                shape = RoundedCornerShape(cornerRadius),
-                color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White,
-                border = if (isDark) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                shadowElevation = 20.dp * p
+                    ) {}
+                    .padding(horizontal = contentPadding, vertical = verticalPadding)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = contentPadding, vertical = verticalPadding),
-                    content = content
+                CompositionLocalProvider(
+                    LocalContentColor provides LaClaveGlass.tokens(isDark, GlassLevel.Elevated).contentColor,
+                    content = { content() }
                 )
             }
         }
@@ -694,7 +871,6 @@ fun LaClaveConfirmDialog(
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val dimens = LocalLaClaveDimens.current
-    val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
     val resolvedConfirmColor = adaptAccentColor(confirmColor, isDark)
     val resolvedIconTint = adaptAccentColor(iconTint, isDark)
     val mutedText = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
@@ -749,8 +925,7 @@ fun LaClaveConfirmDialog(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(cancelBg)
+                    .liquidGlass(isDark, RoundedCornerShape(12.dp), GlassLevel.Subtle)
                     .jellyClickable(enabled = visible, onClick = onDismiss)
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center

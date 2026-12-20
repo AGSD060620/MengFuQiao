@@ -94,6 +94,23 @@ gradle.buildFinished { result ->
     if (result.failure != null) {
         def msg = result.failure.toString().replace('\n', ' | ').take(3000)
         println "::error title=BUILDFAIL::${msg}"
+        // 抓取 kotlin 编译错误日志
+        try {
+            def roots = [new File(rootDir, 'app/build'), new File(System.getProperty('user.home'), '.gradle/daemon')]
+            roots.each { root ->
+                if (root.exists()) {
+                    root.eachFileRecurse { f ->
+                        if (f.isFile() && (f.name.endsWith('.log') || f.name.endsWith('.txt')) && f.length() < 5000000) {
+                            f.eachLine { line ->
+                                if (line.contains('error:') || line.contains('e: file')) {
+                                    println "::error title=KOTLIN::${line.replace('%','%25').take(900)}"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
         def cause = result.failure.cause
         while (cause != null) {
             def cmsg = cause.toString().replace('\n', ' | ').take(3000)

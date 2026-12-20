@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ricardo.mengfuqiao.core.autofill.AssociationLogic
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto
 import com.ricardo.mengfuqiao.data.vault.CategoryInfo
@@ -64,6 +63,7 @@ import com.ricardo.mengfuqiao.data.vault.VaultFilter
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.data.vault.VaultSortMode
 import com.ricardo.mengfuqiao.ui.components.TopSheet
+import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 
 /**
  * 密码页（阶段4 完整功能）：搜索 / 收藏 / 最近使用 / 分类 / 标签 / 排序 /
@@ -80,7 +80,7 @@ fun PasswordListScreen(
     visiblePasswordIds: Set<Long>,
     allowPasswordCopy: Boolean,
     sortMode: VaultSortMode,
-    onTogglePasswordVisibility: (Long) -> Unit,
+    onSetPasswordVisible: (Long, Boolean) -> Unit,
     onEditNote: (Long) -> Unit,
     onAddWithBrand: (BrandIcon?) -> Unit,
     onCopyAccount: (PassNoteDto) -> Unit,
@@ -91,12 +91,14 @@ fun PasswordListScreen(
     onCreateCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
-    // 阶段6 密码历史 / 阶段7 关联展示
+    // 阶段6 密码历史
     onRestoreHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
     onDeleteHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
     onClearHistory: (PassNoteDto) -> Unit = {},
     onCopyHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> }
 ) {
+    // 查看/复制明文密码的二次验证门控（指纹或锁屏密码）
+    val sensitiveGate = rememberSensitiveGate()
     var detailNoteId by remember { mutableStateOf<Long?>(null) }
     var showBrandPicker by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -429,7 +431,18 @@ fun PasswordListScreen(
                         modifier = Modifier.weight(1f)
                     )
                     if (!note.password.isNullOrBlank()) {
-                        IconButton(onClick = { onTogglePasswordVisibility(note.id) }) {
+                        IconButton(
+                            onClick = {
+                                if (passwordVisible) {
+                                    // 隐藏不需要验证
+                                    onSetPasswordVisible(note.id, false)
+                                } else {
+                                    sensitiveGate("查看密码") {
+                                        onSetPasswordVisible(note.id, true)
+                                    }
+                                }
+                            }
+                        ) {
                             Icon(
                                 if (passwordVisible) Icons.Rounded.VisibilityOff
                                 else Icons.Rounded.Visibility,
@@ -438,7 +451,11 @@ fun PasswordListScreen(
                             )
                         }
                         if (allowPasswordCopy) {
-                            IconButton(onClick = { onCopyPassword(note) }) {
+                            IconButton(
+                                onClick = {
+                                    sensitiveGate("复制密码") { onCopyPassword(note) }
+                                }
+                            ) {
                                 Icon(
                                     Icons.Rounded.ContentCopy,
                                     contentDescription = "复制密码"
@@ -461,24 +478,6 @@ fun PasswordListScreen(
                     )
                     Text(note.extra, fontSize = 15.sp)
                 }
-                // 阶段7：已关联应用/网址（编辑在编辑页或「我 → 应用关联管理」）
-                if (note.uris.isNotEmpty()) {
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        "已关联应用 / 网址（${note.uris.size}）",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    note.uris.forEach { uri ->
-                        Text(
-                            "· " + AssociationLogic.displayLabel(uri),
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
-                    }
-                }
-
                 // 阶段6：密码历史（加密留存，恢复时当前密码自动留存）
                 PasswordHistorySection(
                     note = note,
@@ -863,6 +862,7 @@ private fun PasswordHistorySection(
     onClear: () -> Unit,
     onCopy: (PasswordHistoryDto) -> Unit
 ) {
+    val sensitiveGate = rememberSensitiveGate()
     var expanded by remember(note.id) { mutableStateOf(false) }
     var revealedIds by remember(note.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var confirmRestoreId by remember(note.id) { mutableStateOf<Long?>(null) }
@@ -914,10 +914,13 @@ private fun PasswordHistorySection(
                 )
                 IconButton(
                     onClick = {
-                        revealedIds = if (revealed) {
-                            revealedIds - entry.id
+                        if (revealed) {
+                            // 隐藏不需要验证
+                            revealedIds = revealedIds - entry.id
                         } else {
-                            revealedIds + entry.id
+                            sensitiveGate("查看历史密码") {
+                                revealedIds = revealedIds + entry.id
+                            }
                         }
                     },
                     modifier = Modifier.size(38.dp)
@@ -931,7 +934,9 @@ private fun PasswordHistorySection(
                 }
                 if (allowCopy) {
                     IconButton(
-                        onClick = { onCopy(entry) },
+                        onClick = {
+                            sensitiveGate("复制历史密码") { onCopy(entry) }
+                        },
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(

@@ -1,7 +1,5 @@
 package com.ricardo.mengfuqiao.ui.vault
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,8 +44,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +61,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -122,6 +124,176 @@ private sealed interface AssetEditorState {
 }
 
 private enum class VaultSection { ASSETS, TOTP }
+
+
+/**
+ * 磨砂玻璃质感（与底部 LiquidGlassTabBar 同一套手法）：
+ * 半透明上亮下沉渐变底 + 顶部高光渐变描边 + 柔和投影；
+ * 深色 #454545→#262626 半透明、浅色白→#F1F1F1 半透明，文字沿用主题色保证可读。
+ * 圆角统一：卡片/面板 20dp、搜索框 24dp、筛选 chips 18dp、输入框 16dp。
+ */
+private val AssetGlassCardShape = RoundedCornerShape(20.dp)
+private val AssetGlassChipShape = RoundedCornerShape(18.dp)
+
+@Composable
+private fun Modifier.assetGlass(
+    shape: Shape = AssetGlassCardShape,
+    shadowElevation: Dp = 7.dp,
+    alphaScale: Float = 1f
+): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    fun a(v: Float) = (v * alphaScale).coerceIn(0f, 1f)
+    val brush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = a(0.62f)),
+                Color(0xFF333333).copy(alpha = a(0.55f)),
+                Color(0xFF262626).copy(alpha = a(0.60f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = a(0.82f)),
+                Color.White.copy(alpha = a(0.62f)),
+                Color(0xFFF1F1F1).copy(alpha = a(0.72f))
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        if (isDark) listOf(
+            Color.White.copy(alpha = 0.38f),
+            Color.White.copy(alpha = 0.10f),
+            Color.White.copy(alpha = 0.04f)
+        ) else listOf(
+            Color.White.copy(alpha = 0.95f),
+            Color(0xFF0D0D0D).copy(alpha = 0.06f),
+            Color(0xFF0D0D0D).copy(alpha = 0.10f)
+        )
+    )
+    return this
+        .shadow(
+            elevation = shadowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f)
+        )
+        .clip(shape)
+        .background(brush)
+        .border(1.dp, edge, shape)
+}
+
+/** 贴在玻璃卡片顶边内侧的一道细高光（同导航栏 innerHighlight） */
+@Composable
+private fun BoxScope.AssetGlassTopHighlight() {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(horizontal = 28.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
+                        Color.Transparent
+                    )
+                )
+            )
+    )
+}
+
+/** 筛选 chip 玻璃层：未选中为磨砂玻璃，选中为主题色玻璃（顶部高光渐变 + 高光描边） */
+@Composable
+private fun Modifier.assetGlassChip(selected: Boolean, selectedColor: Color): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    val base = if (selected) {
+        Brush.verticalGradient(
+            listOf(selectedColor, selectedColor.copy(alpha = 0.90f))
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = 0.62f),
+                Color(0xFF2B2B2B).copy(alpha = 0.60f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.82f),
+                Color(0xFFF1F1F1).copy(alpha = 0.72f)
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        when {
+            selected -> listOf(
+                Color.White.copy(alpha = 0.55f),
+                selectedColor.copy(alpha = 0.35f)
+            )
+            isDark -> listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.05f)
+            )
+            else -> listOf(
+                Color.White.copy(alpha = 0.95f),
+                Color(0xFF0D0D0D).copy(alpha = 0.10f)
+            )
+        }
+    )
+    return this
+        .shadow(
+            elevation = 3.dp,
+            shape = AssetGlassChipShape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+        )
+        .clip(AssetGlassChipShape)
+        .background(base)
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isDark) 0.12f else 0.28f),
+                    Color.Transparent
+                )
+            )
+        )
+        .border(1.dp, edge, AssetGlassChipShape)
+}
+
+/** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
+@Composable
+private fun assetGlassFieldColors() {
+    val isDark = LocalIsDarkTheme.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)
+            else Color.White.copy(alpha = 0.78f),
+        unfocusedContainerColor = if (isDark) Color(0xFF333333).copy(alpha = 0.58f)
+            else Color.White.copy(alpha = 0.62f),
+        focusedBorderColor = if (isDark) Color.White.copy(alpha = 0.45f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.28f),
+        unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.16f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.10f)
+    )
+}
+
+/** 搜索框柔和投影（形状与框体一致） */
+@Composable
+private fun Modifier.assetGlassFieldShadow(shape: Shape): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    return this.shadow(
+        elevation = 5.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+    )
+}
 
 @Composable
 fun VaultAssetScreen(
@@ -186,13 +358,7 @@ fun VaultAssetScreen(
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(16.dp)
-                    )
+                    .assetGlass(shadowElevation = 5.dp)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -201,20 +367,20 @@ fun VaultAssetScreen(
                     VaultSection.TOTP to "动态密钥"
                 ).forEach { (target, label) ->
                     val selected = section == target
-                    val segBg by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "vault_seg_bg"
-                    )
-                    val segFg by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "vault_seg_fg"
-                    )
                     Box(
                         modifier = Modifier.weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(segBg)
+                            .then(
+                                if (selected) {
+                                    // 选中指示器：比底更实的玻璃胶囊（同导航栏 indicator）
+                                    Modifier.assetGlass(
+                                        RoundedCornerShape(16.dp),
+                                        shadowElevation = 5.dp,
+                                        alphaScale = 1.25f
+                                    )
+                                } else {
+                                    Modifier.clip(RoundedCornerShape(16.dp))
+                                }
+                            )
                             .clickable { section = target }
                             .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center
@@ -223,7 +389,7 @@ fun VaultAssetScreen(
                             label,
                             fontSize = 14.5.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = segFg
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -251,19 +417,15 @@ fun VaultAssetScreen(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = Color.Transparent
-                ),
+                colors = assetGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                    .assetGlassFieldShadow(RoundedCornerShape(24.dp))
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AssetFilterChip("全部", typeFilter == null && !favoritesOnly) {
@@ -358,12 +520,13 @@ fun VaultAssetScreen(
                 AssetType.entries.forEach { type ->
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .padding(vertical = 4.dp)
+                            .assetGlass(shadowElevation = 3.dp)
                             .clickable {
                                 showTypePicker = false
                                 editor = AssetEditorState.New(type)
                             }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                            .padding(vertical = 12.dp, horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AssetTypeBadge(type, size = 44)
@@ -550,22 +713,14 @@ private fun AssetTypeBadge(type: AssetType, size: Int = 48) {
 private fun AssetFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceContainer
-            )
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(16.dp)
-            )
+            .assetGlassChip(selected, MaterialTheme.colorScheme.primary)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
             label,
             fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface
         )
@@ -582,18 +737,12 @@ private fun AssetCard(
     val expiry = remember(asset, todayEpochDay) {
         AssetLogic.expiryInfo(asset, todayEpochDay)
     }
-    Card(
+    Box(
         modifier = Modifier.fillMaxWidth()
+            .assetGlass()
             .clickable(onClick = onClick)
-            .border(
-                1.dp,
-MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(20.dp)
-            ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
+        AssetGlassTopHighlight()
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -648,6 +797,12 @@ private fun AssetExpiryBadge(expiry: ExpiryInfo) {
                 if (expired) Color(0xFFFF3B30).copy(alpha = 0.12f)
                 else Color(0xFFFF9500).copy(alpha = 0.15f)
             )
+            .border(
+                0.75.dp,
+                (if (expired) Color(0xFFFF3B30) else Color(0xFFFF9500))
+                    .copy(alpha = 0.35f),
+                RoundedCornerShape(8.dp)
+            )
             .padding(horizontal = 8.dp, vertical = 2.dp)
     )
 }
@@ -686,39 +841,19 @@ private fun AssetStackCard(
         Box(
             modifier = Modifier.matchParentSize()
                 .offset(x = 8.dp, y = 8.dp)
-                .clip(layerShape)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
-                )
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    layerShape
-                )
+                .assetGlass(layerShape, shadowElevation = 0.dp, alphaScale = 0.7f)
         )
         Box(
             modifier = Modifier.matchParentSize()
                 .offset(x = 4.dp, y = 4.dp)
-                .clip(layerShape)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)
-                )
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
-                    layerShape
-                )
+                .assetGlass(layerShape, shadowElevation = 0.dp, alphaScale = 0.85f)
         )
-        Card(
+        Box(
             modifier = Modifier.fillMaxWidth()
+                .assetGlass(layerShape)
                 .clickable(onClick = onClick)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, layerShape),
-            shape = layerShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
+            AssetGlassTopHighlight()
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -854,8 +989,7 @@ private fun AssetEmptyState(
     ) {
         Box(
             modifier = Modifier.size(76.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                .assetGlass(CircleShape, shadowElevation = 5.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -951,7 +1085,19 @@ private fun AssetDetailSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            visibleFields.forEach { field ->
+            if (visibleFields.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .assetGlass(shadowElevation = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    visibleFields.forEachIndexed { index, field ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant
+                            .copy(alpha = 0.55f)
+                    )
+                }
                 val revealed = !field.sensitive || field.key in revealedKeys
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text(
@@ -1013,6 +1159,8 @@ private fun AssetDetailSheet(
                                 )
                             }
                         }
+                    }
+                }
                     }
                 }
             }
@@ -1129,6 +1277,7 @@ private fun AssetEditorSheet(
                 placeholder = { Text("如：${titleHint(type)}") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = assetGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
@@ -1146,6 +1295,7 @@ private fun AssetEditorSheet(
                             label = { Text("字段名") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
+                            colors = assetGlassFieldColors(),
                             modifier = Modifier.weight(0.4f)
                         )
                         Spacer(Modifier.size(10.dp))
@@ -1162,6 +1312,7 @@ private fun AssetEditorSheet(
                                 VisualTransformation.None
                             },
                             shape = RoundedCornerShape(16.dp),
+                            colors = assetGlassFieldColors(),
                             modifier = Modifier.weight(0.6f)
                         )
                         if (field.sensitive) {
@@ -1269,6 +1420,7 @@ private fun AssetEditorSheet(
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
+                        colors = assetGlassFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1299,6 +1451,7 @@ private fun AssetEditorSheet(
                 label = { Text("标签（逗号分隔，可选）") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = assetGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 

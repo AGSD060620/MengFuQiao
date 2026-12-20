@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,9 +72,14 @@ fun TopSheet(
 
     Dialog(
         onDismissRequest = { dismissAnimated() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // decorFitsSystemWindows=false 让 ime insets 进入 Dialog 窗口，
+        // 配合外层 imePadding，键盘弹出时面板限高避让、输入框不被挡
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
             // 遮罩
             AnimatedVisibility(
                 visible = visible,

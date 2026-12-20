@@ -8,6 +8,9 @@ import kotlinx.coroutines.launch
 /**
  * 自动锁定与自动退出调度引擎 (100% 复刻 v1.1.5 规则):
  * - 切后台超过 8 秒回前台自动锁定 (系统文件选择器 Intent 期间豁免)
+ * - v2.1.4：导入/编辑流程打开时后台宽限延长至 5 分钟——选完备份文件
+ *   切出去找密码再回来，不再被 8 秒锁误杀丢状态；超时锁定后流程状态
+ *   由 ViewModel 暂存、解锁后恢复（见 LaClaveViewModel.lockApp）
  * - 前台无操作锁定：新建密码抽屉展开时 60 秒，其余场景 40 秒
  * - 前台超时锁定后若 10 秒内无重新解锁操作，触发自动退出
  */
@@ -19,6 +22,8 @@ class AutoLockCoordinator(
 ) {
     companion object {
         const val BACKGROUND_LOCK_TIMEOUT_MS = 8_000L
+        /** 导入/编辑流程进行中的后台宽限（切出去找备份密码等） */
+        const val FLOW_BACKGROUND_LOCK_TIMEOUT_MS = 5 * 60_000L
         const val INACTIVITY_DEFAULT_MS = 40_000L
         const val INACTIVITY_NEW_ENTRY_MS = 60_000L
         const val POST_LOCK_AUTO_EXIT_MS = 10_000L
@@ -33,6 +38,18 @@ class AutoLockCoordinator(
 
     @Volatile
     var isSystemIntentActive: Boolean = false
+
+    /**
+     * 当前是否处于导入/编辑流程（ViewModel 注入，读 uiState）：
+     * 为 true 时后台锁定宽限用 [FLOW_BACKGROUND_LOCK_TIMEOUT_MS]，
+     * 否则用 [BACKGROUND_LOCK_TIMEOUT_MS]。
+     */
+    @Volatile
+    var isFlowActiveProvider: () -> Boolean = { false }
+
+    private fun backgroundTimeoutMs(): Long =
+        if (isFlowActiveProvider()) FLOW_BACKGROUND_LOCK_TIMEOUT_MS
+        else BACKGROUND_LOCK_TIMEOUT_MS
 
     /**
      * 阶段9 前台无操作自动锁定秒数（用户设置，默认 40 秒）；
@@ -79,7 +96,7 @@ class AutoLockCoordinator(
         backgroundLockJob?.cancel()
         backgroundLockJob = if (!isSystemIntentActive) {
             scope.launch {
-                delay(BACKGROUND_LOCK_TIMEOUT_MS)
+                delay(backgroundTimeoutMs())
                 if (!isSystemIntentActive && backgroundTimestampMs > 0L) {
                     backgroundTimestampMs = 0L
                     onLockedCleanup()
@@ -104,7 +121,7 @@ class AutoLockCoordinator(
         backgroundLockJob = null
         val elapsed = if (backgroundTimestampMs > 0L) clock() - backgroundTimestampMs else 0L
         val shouldLock = backgroundTimestampMs > 0L &&
-            elapsed > BACKGROUND_LOCK_TIMEOUT_MS &&
+            elapsed > backgroundTimeoutMs() &&
             !isSystemIntentActive
 
         backgroundTimestampMs = 0L

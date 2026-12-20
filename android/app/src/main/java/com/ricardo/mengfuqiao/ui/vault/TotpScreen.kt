@@ -59,9 +59,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +92,7 @@ import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import com.ricardo.mengfuqiao.data.vault.TotpPayload
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.components.TopSheet
+import com.ricardo.mengfuqiao.ui.components.rememberAppHaptics
 import com.ricardo.mengfuqiao.ui.passwords.BrandIconView
 import com.ricardo.mengfuqiao.ui.passwords.BrandIcons
 import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
@@ -105,6 +109,26 @@ private sealed interface TotpEditorState {
     data object New : TotpEditorState
     data class Edit(val itemId: Long) : TotpEditorState
 }
+
+/** 编辑器开关状态跨锁定/进程回收恢复（rememberSaveable 用） */
+private val TotpEditorStateSaver = Saver<TotpEditorState?, String>(
+    save = { state ->
+        when (state) {
+            null -> ""
+            TotpEditorState.New -> "new"
+            is TotpEditorState.Edit -> "edit:${state.itemId}"
+        }
+    },
+    restore = { raw ->
+        when {
+            raw == "new" -> TotpEditorState.New
+            raw.startsWith("edit:") ->
+                raw.removePrefix("edit:").toLongOrNull()
+                    ?.let { TotpEditorState.Edit(it) }
+            else -> null
+        }
+    }
+)
 
 
 /**
@@ -286,15 +310,24 @@ fun TotpSection(
     onDeleteTotp: (Long) -> Unit,
     onCopyCode: (TotpItem, String) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var favoritesOnly by remember { mutableStateOf(false) }
+    val haptics = rememberAppHaptics()
+    var query by rememberSaveable { mutableStateOf("") }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var sortMode by remember { mutableStateOf(0) } // 0 名称 1 最近使用 2 添加时间
     // 长按条目打开的操作面板（编辑/删除等）；点击不再弹详情页
     var detailId by remember { mutableStateOf<Long?>(null) }
     // 明文显示开启时点小眼睛临时隐藏的条目
     var hiddenIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var editor by remember { mutableStateOf<TotpEditorState?>(null) }
+    var editor by rememberSaveable(stateSaver = TotpEditorStateSaver) {
+        mutableStateOf<TotpEditorState?>(null)
+    }
+    // 编辑会话号：每次主动打开 +1 让表单全新；锁定/回收恢复时不变，表单原样回来
+    var editorSession by rememberSaveable { mutableIntStateOf(0) }
+    fun openEditor(state: TotpEditorState) {
+        editorSession++
+        editor = state
+    }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // 验证码默认遮蔽：验证指纹/锁屏后显示 30 秒（id -> 显示截止时间）
     var revealedUntil by remember {
@@ -391,7 +424,7 @@ fun TotpSection(
                     title = "还没有动态密钥",
                     hint = "把两步验证（2FA）的密钥加密存放在这里，\n验证码按周期自动刷新",
                     actionLabel = "添加第一个动态密钥",
-                    onAction = { editor = TotpEditorState.New }
+                    onAction = { openEditor(TotpEditorState.New) }
                 )
                 visible.isEmpty() -> TotpEmptyState(
                     title = if (query.isNotBlank()) {
@@ -425,9 +458,9 @@ fun TotpSection(
                                 if (plaintextDisplay) hiddenIds = hiddenIds + item.id
                             },
                             onShowAgain = { hiddenIds = hiddenIds - item.id },
-                            onLongClick = { detailId = item.id },
+                            onLongClick = { haptics.tick(); detailId = item.id },
                             onToggleFavorite = { onToggleFavorite(item) },
-                            onCopyCode = { code -> onCopyCode(item, code) }
+                            onCopyCode = { code -> haptics.tap(); onCopyCode(item, code) }
                         )
                     }
                 }
@@ -441,7 +474,7 @@ fun TotpSection(
             FloatingActionButton(onClick = { showScanner = true }) {
                 Icon(Icons.Rounded.QrCodeScanner, contentDescription = "扫码添加动态密钥")
             }
-            FloatingActionButton(onClick = { editor = TotpEditorState.New }) {
+            FloatingActionButton(onClick = { openEditor(TotpEditorState.New) }) {
                 Icon(Icons.Rounded.Add, contentDescription = "添加动态密钥")
             }
         }
@@ -523,7 +556,7 @@ fun TotpSection(
             onToggleFavorite = { onToggleFavorite(item) },
             onEdit = {
                 detailId = null
-                editor = TotpEditorState.Edit(item.id)
+                openEditor(TotpEditorState.Edit(item.id))
             },
             onDelete = {
                 detailId = null
@@ -547,6 +580,7 @@ fun TotpSection(
     when (val state = editor) {
         is TotpEditorState.New -> TotpEditorSheet(
             existing = null,
+            session = editorSession,
             allItems = items,
             onDismiss = { editor = null },
             onSave = { dto ->
@@ -559,6 +593,7 @@ fun TotpSection(
             if (existing != null) {
                 TotpEditorSheet(
                     existing = existing,
+                    session = editorSession,
                     allItems = items,
                     onDismiss = { editor = null },
                     onSave = { dto ->
@@ -889,45 +924,47 @@ private fun TotpDetailSheet(
 @Composable
 private fun TotpEditorSheet(
     existing: TotpItem?,
+    session: Int = 0,
     allItems: List<TotpItem>,
     onDismiss: () -> Unit,
     onSave: (PassNoteDto) -> Unit
 ) {
-    val editorKey = existing?.id ?: -1L
-    var title by remember(editorKey) { mutableStateOf(existing?.title ?: "") }
-    var issuer by remember(editorKey) {
+    // 表单 rememberSaveable：切后台/锁定/进程回收后原样恢复（session 区分主动重开）
+    val editorKey = (existing?.id ?: -1L) to session
+    var title by rememberSaveable(editorKey) { mutableStateOf(existing?.title ?: "") }
+    var issuer by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.issuer ?: "")
     }
-    var account by remember(editorKey) {
+    var account by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.account ?: "")
     }
-    var secret by remember(editorKey) {
+    var secret by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.secret ?: "")
     }
-    var algorithm by remember(editorKey) {
+    var algorithm by rememberSaveable(editorKey) {
         mutableStateOf(existing?.algorithm ?: TotpAlgorithm.SHA1)
     }
-    var digits by remember(editorKey) {
+    var digits by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.digits ?: 6)
     }
-    var periodText by remember(editorKey) {
+    var periodText by rememberSaveable(editorKey) {
         mutableStateOf((existing?.payload?.periodSeconds ?: 30).toString())
     }
-    var entryType by remember(editorKey) {
+    var entryType by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.type?.uppercase() ?: "TOTP")
     }
-    var counterText by remember(editorKey) {
+    var counterText by rememberSaveable(editorKey) {
         mutableStateOf((existing?.payload?.counter ?: 0L).toString())
     }
-    var note by remember(editorKey) { mutableStateOf(existing?.payload?.note ?: "") }
-    var tagsInput by remember(editorKey) {
+    var note by rememberSaveable(editorKey) { mutableStateOf(existing?.payload?.note ?: "") }
+    var tagsInput by rememberSaveable(editorKey) {
         mutableStateOf(existing?.tags?.joinToString("，") ?: "")
     }
-    var uriInput by remember(editorKey) { mutableStateOf("") }
-    var iconId by remember(editorKey) {
+    var uriInput by rememberSaveable(editorKey) { mutableStateOf("") }
+    var iconId by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.iconId)
     }
-    var customIconBase64 by remember(editorKey) {
+    var customIconBase64 by rememberSaveable(editorKey) {
         mutableStateOf(existing?.payload?.customIconBase64)
     }
     var showIconPicker by remember(editorKey) { mutableStateOf(false) }

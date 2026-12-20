@@ -37,7 +37,12 @@ data class CryptoDialogState(
     val importFileName: String = "",
     val precheckInfo: BackupHeaderInfo? = null,
     val precheckError: String? = null,
-    val restoreMode: RestoreMode = RestoreMode.MERGE
+    val restoreMode: RestoreMode = RestoreMode.MERGE,
+    // ---- v2.1.4 表单状态上提 ViewModel（原弹窗 remember，切后台/锁定即丢）----
+    // 仅内存持有，绝不落盘；锁定暂存、解锁恢复，进程被杀需重填密码。
+    val formPassword: String = "",
+    val formPasswordConfirm: String = "",
+    val smartText: String = ""
 )
 
 enum class AlertSeverity { SUCCESS, ERROR, INFO }

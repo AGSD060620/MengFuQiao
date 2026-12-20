@@ -3,6 +3,9 @@
 
     <!-- Permissions (100% 绝对离线化，无 INTERNET；Android 13+ 存储权限由 maxSdkVersion=32 隔离) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- 转盘触感真震动（Vibrator/VibrationEffect）：普通权限免运行时申请；
+         Compose haptic 在 vivo 等机型上常被系统触摸振动策略弱化/关闭 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 二维码扫描：CAMERA 只在打开扫码时运行时申请；无摄像头设备也可安装（手动输入） -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

@@ -32,6 +32,7 @@ import com.ricardo.mengfuqiao.data.backup.BackupPrecheckResult
 import com.ricardo.mengfuqiao.data.backup.RestoreMode
 import com.ricardo.mengfuqiao.data.backup.StratumBackupImporter
 import com.ricardo.mengfuqiao.data.db.entities.SecurityEventEntity
+import com.ricardo.mengfuqiao.data.backup.PendingImportStore
 import com.ricardo.mengfuqiao.data.backup.PublicBackupStorage
 import com.ricardo.mengfuqiao.data.parser.SmartParagraphParser
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
@@ -86,8 +87,105 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     private val _uiState = MutableStateFlow(LaClaveUiState())
     val uiState: StateFlow<LaClaveUiState> = _uiState.asStateFlow()
 
+    // ---- v2.1.4 流程状态暂存（切后台找密码 / 锁定 / 进程回收不丢）----
+    // 锁定瞬间把进行中的导入/编辑流程暂存内存，解锁后原样恢复；
+    // 加密导入载荷另落私有目录（PendingImportStore，仅密文）防进程回收。
+    // 已填密码/智能导入文本/编辑草稿只活内存，绝不落盘。
+    private data class PendingFlowStash(
+        val cryptoDialog: CryptoDialogState? = null,
+        val editorDraft: EditorDraft? = null,
+        val editingNoteId: Long? = null,
+        val activeTab: MainTab? = null,
+        val fromDisk: Boolean = false
+    )
+
+    private var pendingFlowStash: PendingFlowStash? = null
+
     init {
+        // 导入/编辑流程打开时后台宽限 5 分钟（普通状态仍 8 秒）
+        autoLock.isFlowActiveProvider = {
+            val st = _uiState.value
+            st.cryptoDialog.isOpen || st.isEditorOpen
+        }
         initializeStorageAndFlows()
+        loadPendingImportFromDisk()
+    }
+
+    /** 进程回收后恢复未完成的加密导入（解锁后才展示，见 enterWithDek） */
+    private fun loadPendingImportFromDisk() {
+        viewModelScope.launch {
+            val pending = withContext(Dispatchers.IO) {
+                PendingImportStore.load(getApplication())
+            } ?: return@launch
+            when (pending.kind) {
+                PendingImportStore.Kind.MENGFUQIAO_BACKUP -> {
+                    val raw = pending.payload.toString(Charsets.UTF_8)
+                    when (val pre = BackupCryptoService.precheck(raw)) {
+                        is BackupPrecheckResult.Valid -> {
+                            pendingFlowStash = PendingFlowStash(
+                                cryptoDialog = CryptoDialogState(
+                                    isOpen = true,
+                                    mode = CryptoDialogMode.IMPORT,
+                                    importRawPayload = raw,
+                                    importFileName = pending.fileName,
+                                    precheckInfo = pre.info,
+                                    restoreMode = pending.restoreMode
+                                ),
+                                fromDisk = true
+                            )
+                            applyStashIfUnlocked()
+                        }
+                        is BackupPrecheckResult.Invalid -> withContext(Dispatchers.IO) {
+                            PendingImportStore.clear(getApplication())
+                        }
+                    }
+                }
+                PendingImportStore.Kind.STRATUM_ENCRYPTED -> {
+                    if (StratumBackupImporter.isStratumBackup(pending.payload)) {
+                        pendingStratumBytes = pending.payload
+                        pendingFlowStash = PendingFlowStash(
+                            cryptoDialog = CryptoDialogState(
+                                isOpen = true,
+                                mode = CryptoDialogMode.STRATUM_IMPORT,
+                                importFileName = pending.fileName
+                            ),
+                            fromDisk = true
+                        )
+                        applyStashIfUnlocked()
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            PendingImportStore.clear(getApplication())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 磁盘暂存加载完成时若已解锁（入口验证关闭自动进入等），立即恢复展示 */
+    private fun applyStashIfUnlocked() {
+        val stash = pendingFlowStash ?: return
+        if (!_uiState.value.isAuthPassed) return
+        if (_uiState.value.cryptoDialog.isOpen || _uiState.value.isEditorOpen) return
+        pendingFlowStash = null
+        _uiState.update {
+            it.copy(
+                activeTab = stash.activeTab ?: it.activeTab,
+                cryptoDialog = stash.cryptoDialog ?: it.cryptoDialog,
+                isEditorOpen = stash.editorDraft != null,
+                editingNoteId = stash.editingNoteId,
+                editorDraft = stash.editorDraft
+            )
+        }
+        if (stash.fromDisk) {
+            showAlert("已恢复未完成的导入，输入备份密码即可继续", isBottom = true, durationMs = 4500L)
+        }
+    }
+
+    private fun clearPendingImportStore() {
+        viewModelScope.launch(Dispatchers.IO) {
+            PendingImportStore.clear(getApplication())
+        }
     }
 
     private fun initializeStorageAndFlows() {
@@ -1118,13 +1216,22 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
         val notes = vaultRepo.unlockWithDek(dek)
         if (unlockEvent != null) recordSecurityEvent(unlockEvent)
-        val newDrawer = _uiState.value.isEditorOpen && _uiState.value.editingNoteId == null
+        val stash = pendingFlowStash
+        pendingFlowStash = null
+        val newDrawer = (stash?.editorDraft != null && stash.editingNoteId == null) ||
+            (_uiState.value.isEditorOpen && _uiState.value.editingNoteId == null)
         _uiState.update {
             it.copy(
                 isAuthPassed = true,
                 isAutoLocked = false,
                 notes = notes,
                 categories = vaultRepo.categories.value,
+                // v2.1.4：恢复锁定/进程回收前的导入/编辑流程（无暂存时保持原样）
+                activeTab = stash?.activeTab ?: it.activeTab,
+                cryptoDialog = stash?.cryptoDialog ?: it.cryptoDialog,
+                isEditorOpen = if (stash?.editorDraft != null) true else it.isEditorOpen,
+                editingNoteId = stash?.editingNoteId ?: it.editingNoteId,
+                editorDraft = stash?.editorDraft ?: it.editorDraft,
                 deviceAuth = it.deviceAuth.copy(
                     bound = DeviceKeyManager.isV2Wrap(meta?.wrappedDekByDevice) &&
                         DeviceKeyManager.keyExists()
@@ -1133,6 +1240,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         autoLock.onUnlocked(newDrawer)
+        if (stash?.fromDisk == true) {
+            showAlert("已恢复未完成的导入，输入备份密码即可继续", isBottom = true, durationMs = 4500L)
+        }
         return true
     }
 
@@ -1187,11 +1297,36 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 锁定：内存 DEK 与明文缓存清零，UI 状态不保留任何敏感内容
-     * （明文列表、编辑草稿、导入载荷、待导出内容一并清除；
-     * 阶段3 起不再保留未保存草稿跨锁定恢复，安全优先）。
+     * 锁定：内存 DEK 与明文列表清零，锁定界面不保留任何敏感内容。
+     * v2.1.4：进行中的导入/编辑流程（选好的加密文件、已填表单、编辑草稿）
+     * 暂存内存，解锁后恢复——切出去找备份密码回来不用重新导入。
+     * 导出流程不暂存（导出前重新验证必须重走）；暂存不落盘，
+     * 加密导入载荷的进程回收恢复走 PendingImportStore（仅密文）。
      */
     fun lockApp(isAutoLocked: Boolean) {
+        val stBeforeLock = _uiState.value
+        val dialog = stBeforeLock.cryptoDialog
+        val stashDialog = if (
+            dialog.isOpen && dialog.mode in setOf(
+                CryptoDialogMode.IMPORT,
+                CryptoDialogMode.STRATUM_IMPORT,
+                CryptoDialogMode.SMART_IMPORT,
+                CryptoDialogMode.SMART_CONVERT,
+                CryptoDialogMode.SMART_CONVERT_CONFIRM
+            )
+        ) dialog.copy(isProcessing = false) else null
+        if (stashDialog != null || stBeforeLock.isEditorOpen) {
+            pendingFlowStash = PendingFlowStash(
+                cryptoDialog = stashDialog,
+                editorDraft = if (stBeforeLock.isEditorOpen) {
+                    stBeforeLock.editorDraft
+                } else {
+                    null
+                },
+                editingNoteId = stBeforeLock.editingNoteId,
+                activeTab = stBeforeLock.activeTab
+            )
+        }
         if (isAutoLocked && _uiState.value.isAuthPassed) {
             recordSecurityEvent(SecurityEventType.AUTO_LOCKED)
         }
@@ -1301,6 +1436,24 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             val ok = runCatching { vaultRepo.deleteCategory(name) }.getOrDefault(false)
             showAlert(
                 if (ok) "分类已删除，条目已归入未分类" else "该分类不能删除",
+                isBottom = true
+            )
+        }
+    }
+
+    /** 浮生页多选批量改分类（目标分类不存在时仓库层自动创建） */
+    fun batchChangeCategory(ids: Set<Long>, categoryName: String) {
+        if (ids.isEmpty() || categoryName.isBlank()) return
+        viewModelScope.launch {
+            val count = runCatching {
+                vaultRepo.batchChangeCategory(ids, categoryName)
+            }.getOrDefault(0)
+            showAlert(
+                if (count > 0) {
+                    "已将 $count 条改为「${categoryName.trim()}」分类"
+                } else {
+                    "批量改分类失败，请重试"
+                },
                 isBottom = true
             )
         }
@@ -1553,9 +1706,36 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 cryptoDialog = CryptoDialogState(
-                    isOpen = true, mode = mode, importRawPayload = rawPayload
+                    isOpen = true, mode = mode, importRawPayload = rawPayload,
+                    // 智能转换确认页返回修改时保留已粘贴文本
+                    smartText = if (mode == CryptoDialogMode.SMART_CONVERT) {
+                        it.cryptoDialog.smartText
+                    } else {
+                        ""
+                    }
                 )
             )
+        }
+    }
+
+    // v2.1.4 表单状态（内存）：切后台/锁定恢复不丢，关闭弹窗即清
+    fun updateCryptoFormPassword(value: String) {
+        _uiState.update {
+            it.copy(cryptoDialog = it.cryptoDialog.copy(formPassword = value))
+        }
+    }
+
+    fun updateCryptoFormPasswordConfirm(value: String) {
+        _uiState.update {
+            it.copy(
+                cryptoDialog = it.cryptoDialog.copy(formPasswordConfirm = value)
+            )
+        }
+    }
+
+    fun updateCryptoSmartText(value: String) {
+        _uiState.update {
+            it.copy(cryptoDialog = it.cryptoDialog.copy(smartText = value))
         }
     }
 
@@ -1572,8 +1752,13 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun closeCryptoDialog() =
+    /** 用户主动关闭：流程结束，内存暂存与磁盘密文暂存一并清除 */
+    fun closeCryptoDialog() {
+        pendingStratumBytes = null
+        pendingFlowStash = pendingFlowStash?.copy(cryptoDialog = null)
+        clearPendingImportStore()
         _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
+    }
 
     fun scanLatestBackupOrPickFile(context: Context, onOpenManualPicker: () -> Unit) {
         viewModelScope.launch {
@@ -1762,7 +1947,14 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
      */
     fun openImportPrecheck(rawPayload: String, fileName: String = "") {
         when (val pre = BackupCryptoService.precheck(rawPayload)) {
-            is BackupPrecheckResult.Valid -> _uiState.update {
+            is BackupPrecheckResult.Valid -> {
+                // 密文载荷暂存私有目录：进程被回收后解锁即可继续，不用重选文件
+                viewModelScope.launch(Dispatchers.IO) {
+                    PendingImportStore.saveBackup(
+                        getApplication(), rawPayload, fileName, RestoreMode.MERGE
+                    )
+                }
+                _uiState.update {
                 it.copy(
                     cryptoDialog = CryptoDialogState(
                         isOpen = true,
@@ -1772,8 +1964,11 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         precheckInfo = pre.info
                     )
                 )
+                }
             }
-            is BackupPrecheckResult.Invalid -> _uiState.update {
+            is BackupPrecheckResult.Invalid -> {
+                clearPendingImportStore()
+                _uiState.update {
                 it.copy(
                     cryptoDialog = CryptoDialogState(
                         isOpen = true,
@@ -1782,6 +1977,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                         precheckError = pre.message
                     )
                 )
+                }
             }
         }
     }
@@ -1789,6 +1985,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     fun setRestoreMode(mode: RestoreMode) {
         _uiState.update {
             it.copy(cryptoDialog = it.cryptoDialog.copy(restoreMode = mode))
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            PendingImportStore.updateRestoreMode(getApplication(), mode)
         }
     }
 
@@ -1822,6 +2021,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     SecurityEventType.RESTORE_SUCCEEDED,
                     summary.toEventDetail() + ",version=${res.version}"
                 )
+                clearPendingImportStore()
                 _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
                 val label = when (res.version) {
                     1 -> "旧版 v1 格式"
@@ -1859,6 +2059,14 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         pendingStratumBytes = bytes
+        if (StratumBackupImporter.isEncryptedBackup(bytes)) {
+            viewModelScope.launch(Dispatchers.IO) {
+                PendingImportStore.saveStratum(getApplication(), bytes, fileName)
+            }
+        } else {
+            // 明文 JSON 含明文密钥：只内存暂存，绝不落盘
+            clearPendingImportStore()
+        }
         _uiState.update {
             it.copy(
                 cryptoDialog = CryptoDialogState(
@@ -1891,6 +2099,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     reassigned, RestoreMode.MERGE
                 )
                 pendingStratumBytes = null
+                clearPendingImportStore()
                 _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
                 val skipped = if (result.skippedCount > 0) {
                     "，跳过 ${result.skippedCount} 条不支持类型"

@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -258,7 +261,7 @@ private fun Modifier.pwGlassFieldShadow(shape: Shape): Modifier {
     )
 }
 
-private enum class ListSheet { NONE, CATEGORY, TAG, SORT, MANAGE_CATEGORY }
+private enum class ListSheet { NONE, CATEGORY, TAG, SORT, MANAGE_CATEGORY, BATCH_CATEGORY }
 
 @Composable
 fun PasswordListScreen(
@@ -278,6 +281,7 @@ fun PasswordListScreen(
     onCreateCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
+    onBatchChangeCategory: (Set<Long>, String) -> Unit = { _, _ -> },
     // 阶段6 密码历史
     onRestoreHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
     onDeleteHistory: (PassNoteDto, PasswordHistoryDto) -> Unit = { _, _ -> },
@@ -293,6 +297,17 @@ fun PasswordListScreen(
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<VaultFilter>(VaultFilter.All) }
     var sheet by remember { mutableStateOf(ListSheet.NONE) }
+    // 批量改分类多选：长按卡片或点「批量改分类」进入；堆叠卡点开逐条选
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    fun toggleSelected(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    fun exitSelectionMode() {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
 
     val visibleNotes = remember(notes, query, filter, sortMode) {
         VaultListLogic.visibleNotes(notes, query, filter, sortMode)
@@ -310,6 +325,14 @@ fun PasswordListScreen(
         (categories.map { it.name } + notes.map { it.category }).distinct()
     }
     val detailNote = detailNoteId?.let { id -> notes.find { it.id == id } }
+    // 条目被删/导入替换后清理失效选择，避免批量操作带上不存在的 id
+    LaunchedEffect(notes) {
+        val aliveIds = notes.mapTo(HashSet()) { it.id }
+        if (selectedIds.any { it !in aliveIds }) {
+            selectedIds = selectedIds.intersect(aliveIds)
+        }
+        if (notes.isEmpty() && selectionMode) exitSelectionMode()
+    }
 
     // 阶段10：ChatGPT 风格纯色底（深色深灰/浅色白），跟随主题，不再硬编码浅色渐变
     Box(
@@ -329,8 +352,11 @@ fun PasswordListScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    if (notes.isEmpty()) "本地加密保存，纯离线"
-                    else "共 ${notes.size} 条 · 本地加密保存",
+                    when {
+                        selectionMode -> "已选 ${selectedIds.size} 条 · 点卡片选择，堆叠卡点开逐条选"
+                        notes.isEmpty() -> "本地加密保存，纯离线"
+                        else -> "共 ${notes.size} 条 · 本地加密保存"
+                    },
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -403,8 +429,52 @@ fun PasswordListScreen(
                     selected = false,
                     onClick = { sheet = ListSheet.MANAGE_CATEGORY }
                 )
+                if (notes.isNotEmpty()) {
+                    FilterChip(
+                        label = if (selectionMode) "退出多选" else "批量改分类",
+                        selected = selectionMode,
+                        onClick = {
+                            if (selectionMode) exitSelectionMode()
+                            else selectionMode = true
+                        }
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
+
+            if (selectionMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .pwGlass(shadowElevation = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "已选 ${selectedIds.size} 条",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            selectedIds = selectedIds +
+                                visibleNotes.map { it.id }.toSet()
+                        },
+                        enabled = visibleNotes.isNotEmpty()
+                    ) { Text("全选当前") }
+                    TextButton(
+                        onClick = { selectedIds = emptySet() },
+                        enabled = selectedIds.isNotEmpty()
+                    ) { Text("清空") }
+                    Button(
+                        onClick = { sheet = ListSheet.BATCH_CATEGORY },
+                        enabled = selectedIds.isNotEmpty()
+                    ) { Text("改分类") }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
 
             when {
                 notes.isEmpty() -> EmptyState(
@@ -445,11 +515,43 @@ fun PasswordListScreen(
                     items(stacks, key = { it.key }) { stack ->
                         NoteStackCard(
                             stack = stack,
+                            selectionMode = selectionMode,
+                            selectedCount = stack.members.count {
+                                it.id in selectedIds
+                            },
                             onClick = {
-                                if (stack.members.size > 1) {
-                                    stackKey = stack.key
+                                when {
+                                    selectionMode && stack.members.size > 1 ->
+                                        stackKey = stack.key
+                                    selectionMode ->
+                                        toggleSelected(stack.representative.id)
+                                    stack.members.size > 1 ->
+                                        stackKey = stack.key
+                                    else ->
+                                        detailNoteId = stack.representative.id
+                                }
+                            },
+                            onLongClick = {
+                                if (!selectionMode) {
+                                    selectionMode = true
+                                    if (stack.members.size > 1) {
+                                        stackKey = stack.key
+                                    } else {
+                                        selectedIds =
+                                            selectedIds + stack.representative.id
+                                    }
+                                } else if (stack.members.size > 1) {
+                                    // 多选时长按堆叠卡：整组全选/取消
+                                    val memberIds =
+                                        stack.members.map { it.id }.toSet()
+                                    selectedIds =
+                                        if (memberIds.all { it in selectedIds }) {
+                                            selectedIds - memberIds
+                                        } else {
+                                            selectedIds + memberIds
+                                        }
                                 } else {
-                                    detailNoteId = stack.representative.id
+                                    toggleSelected(stack.representative.id)
                                 }
                             },
                             onStarClick = {
@@ -470,11 +572,13 @@ fun PasswordListScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = { showBrandPicker = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "添加密码")
+        if (!selectionMode) {
+            FloatingActionButton(
+                onClick = { showBrandPicker = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "添加密码")
+            }
         }
     }
 
@@ -482,12 +586,23 @@ fun PasswordListScreen(
     openStack?.let { stack ->
         AccountStackSheet(
             stack = stack,
+            selectionMode = selectionMode,
+            selectedIds = selectedIds,
             onDismiss = { stackKey = null },
             onSelect = { member ->
                 stackKey = null
                 detailNoteId = member.id
             },
-            onToggleFavorite = onToggleFavorite
+            onToggleFavorite = onToggleFavorite,
+            onToggleSelected = { member -> toggleSelected(member.id) },
+            onToggleSelectAll = {
+                val memberIds = stack.members.map { it.id }.toSet()
+                selectedIds = if (memberIds.all { it in selectedIds }) {
+                    selectedIds - memberIds
+                } else {
+                    selectedIds + memberIds
+                }
+            }
         )
     }
 
@@ -866,6 +981,17 @@ fun PasswordListScreen(
                 if ((filter as? VaultFilter.Category)?.name == name) {
                     filter = VaultFilter.All
                 }
+            }
+        )
+        ListSheet.BATCH_CATEGORY -> BatchCategorySheet(
+            categoryNames = (categoryNames + "未分类").distinct(),
+            notes = notes,
+            selectedCount = selectedIds.size,
+            onDismiss = { sheet = ListSheet.NONE },
+            onConfirm = { targetCategory ->
+                onBatchChangeCategory(selectedIds, targetCategory)
+                sheet = ListSheet.NONE
+                exitSelectionMode()
             }
         )
         ListSheet.NONE -> Unit
@@ -1304,11 +1430,15 @@ private fun StackLayer(modifier: Modifier, containerAlpha: Float) {
  * 标题下「N 个账号」改为 primaryContainer 胶囊角标强化提示。
  * 主卡下移的 10dp 由内容顶部内边距等量回收，堆叠卡与单卡等高、图标同高。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteStackCard(
     stack: NoteStack,
     onClick: () -> Unit,
-    onStarClick: () -> Unit
+    onStarClick: () -> Unit,
+    selectionMode: Boolean = false,
+    selectedCount: Int = 0,
+    onLongClick: () -> Unit = {}
 ) {
     val note = stack.representative
     val stacked = stack.isStacked
@@ -1335,7 +1465,10 @@ private fun NoteStackCard(
                 .fillMaxWidth()
                 .padding(top = if (stacked) 10.dp else 0.dp)
                 .pwGlass()
-                .clickable { onClick() }
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
         ) {
             PwGlassTopHighlight()
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -1385,6 +1518,10 @@ private fun NoteStackCard(
                         } else {
                             Text(
                                 text = when {
+                                    selectionMode && stacked ->
+                                        "已选 $selectedCount/${stack.members.size} · 点开逐条选"
+                                    selectionMode ->
+                                        if (selectedCount > 0) "已选择" else note.category
                                     note.tags.isNotEmpty() ->
                                         note.tags.joinToString(" · ") { "#$it" }
                                     else -> note.category
@@ -1397,7 +1534,51 @@ private fun NoteStackCard(
                         }
                     }
                 }
-                Box(
+                if (selectionMode) {
+                    val fullySelected = selectedCount == stack.members.size &&
+                        selectedCount > 0
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (fullySelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                        .copy(alpha = 0.85f)
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                if (selectedCount > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            fullySelected -> Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = "已全选",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            selectedCount > 0 -> Text(
+                                "$selectedCount",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                if (!selectionMode) Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
@@ -1435,7 +1616,11 @@ private fun AccountStackSheet(
     stack: NoteStack,
     onDismiss: () -> Unit,
     onSelect: (PassNoteDto) -> Unit,
-    onToggleFavorite: (PassNoteDto) -> Unit
+    onToggleFavorite: (PassNoteDto) -> Unit,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelected: (PassNoteDto) -> Unit = {},
+    onToggleSelectAll: () -> Unit = {}
 ) {
     val representative = stack.representative
     TopSheet(onDismissRequest = onDismiss) {
@@ -1461,13 +1646,35 @@ private fun AccountStackSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "${stack.members.size} 个账号 · 点选账号查看详情",
+                        if (selectionMode) {
+                            "已选 ${stack.members.count { it.id in selectedIds }}" +
+                                "/${stack.members.size} 个账号 · 点选逐条选择"
+                        } else {
+                            "${stack.members.size} 个账号 · 点选账号查看详情"
+                        },
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            if (selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onToggleSelectAll) {
+                        Text(
+                            if (stack.members.all { it.id in selectedIds }) {
+                                "取消全选本组"
+                            } else {
+                                "全选本组"
+                            }
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(14.dp))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1486,7 +1693,10 @@ private fun AccountStackSheet(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
-                            .clickable { onSelect(member) }
+                            .clickable {
+                                if (selectionMode) onToggleSelected(member)
+                                else onSelect(member)
+                            }
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         BrandIconView(
@@ -1516,27 +1726,65 @@ private fun AccountStackSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = { onToggleFavorite(member) },
-                            modifier = Modifier.size(38.dp)
-                        ) {
+                        if (selectionMode) {
+                            val checked = member.id in selectedIds
+                            Box(
+                                modifier = Modifier.size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (checked) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .surfaceContainer
+                                                .copy(alpha = 0.85f)
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (checked) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .outlineVariant
+                                        },
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (checked) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = "已选择",
+                                        tint = MaterialTheme.colorScheme
+                                            .onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { onToggleFavorite(member) },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    if (member.isFavorite) Icons.Rounded.Star
+                                    else Icons.Rounded.StarBorder,
+                                    contentDescription =
+                                        if (member.isFavorite) "取消收藏" else "收藏",
+                                    tint = if (member.isFavorite) Color(0xFFFF9500)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                        .copy(alpha = 0.55f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Icon(
-                                if (member.isFavorite) Icons.Rounded.Star
-                                else Icons.Rounded.StarBorder,
-                                contentDescription =
-                                    if (member.isFavorite) "取消收藏" else "收藏",
-                                tint = if (member.isFavorite) Color(0xFFFF9500)
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                                    .copy(alpha = 0.55f),
-                                modifier = Modifier.size(18.dp)
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
                 }
             }
@@ -1553,12 +1801,138 @@ private fun AccountStackSheet(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    "查看或复制密码仍需指纹或锁屏验证",
+                    if (selectionMode) {
+                        "选好后点「改分类」，可一次改这一部分账号"
+                    } else {
+                        "查看或复制密码仍需指纹或锁屏验证"
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/**
+ * 批量改分类：从已有分类中选择，或输入新分类名后一次应用到全部已选条目。
+ * 「保险库」是资产/动态密钥的系统分类名，不允许用作浮生分类，避免条目被隐藏。
+ */
+@Composable
+private fun BatchCategorySheet(
+    categoryNames: List<String>,
+    notes: List<PassNoteDto>,
+    selectedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var pickedCategory by remember { mutableStateOf<String?>(null) }
+    var newCategoryName by remember { mutableStateOf("") }
+    val targetCategory = newCategoryName.trim().ifBlank { pickedCategory.orEmpty() }
+    val reservedName = targetCategory == "保险库"
+
+    TopSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+        ) {
+            Text("批量改分类", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "将已选 $selectedCount 条改为所选分类；也可以在下面新建分类。",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(14.dp))
+            if (categoryNames.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .pwGlass(shadowElevation = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    categoryNames.forEachIndexed { index, name ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant
+                                    .copy(alpha = 0.55f)
+                            )
+                        }
+                        val count = notes.count { it.category == name }
+                        val picked = newCategoryName.isBlank() &&
+                            pickedCategory == name
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    pickedCategory = name
+                                    newCategoryName = ""
+                                }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(
+                                name,
+                                fontSize = 16.sp,
+                                fontWeight = if (picked) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "$count 条",
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                            if (picked) {
+                                Spacer(Modifier.size(8.dp))
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "已选择",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+            OutlinedTextField(
+                value = newCategoryName,
+                onValueChange = { newCategoryName = it },
+                placeholder = { Text("或输入新分类名称") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = pwGlassFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (reservedName) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "「保险库」是系统保留名称，请换一个分类名",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { onConfirm(targetCategory) },
+                enabled = targetCategory.isNotBlank() && !reservedName &&
+                    selectedCount > 0,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (targetCategory.isBlank()) {
+                        "请选择分类"
+                    } else {
+                        "将 $selectedCount 条改为「$targetCategory」"
+                    }
+                )
+            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

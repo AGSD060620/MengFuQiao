@@ -104,6 +104,20 @@ interface VaultDao {
     )
     suspend fun reassignEntriesCategory(oldName: String, newName: String, newCategoryId: Long?)
 
+    /** 浮生页多选批量改分类：只动未删除的 login 条目，分类名/id/颜色/更新时间一次写齐 */
+    @Query(
+        "UPDATE vault_entries SET categoryName = :newName, categoryId = :newCategoryId, " +
+            "colorHex = :colorHex, updatedAt = :updatedAt " +
+            "WHERE id IN (:ids) AND itemType = 'login' AND isDeleted = 0"
+    )
+    suspend fun batchUpdateEntriesCategory(
+        ids: List<Long>,
+        newName: String,
+        newCategoryId: Long,
+        colorHex: String,
+        updatedAt: Long
+    ): Int
+
     @Query("SELECT * FROM tags ORDER BY id ASC")
     suspend fun getAllTags(): List<TagEntity>
 

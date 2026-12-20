@@ -56,6 +56,7 @@ class MainActivity : FragmentActivity() {
     private val openBackupLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
+            takePersistableReadPermission(uri)
             try {
                 val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
                     it.readText()
@@ -80,6 +81,7 @@ class MainActivity : FragmentActivity() {
     private val openStratumLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
+            takePersistableReadPermission(uri)
             try {
                 val bytes = contentResolver.openInputStream(uri)?.use {
                     it.readBytes()
@@ -98,6 +100,18 @@ class MainActivity : FragmentActivity() {
                 viewModel.showAlert("读取文件失败: ${e.message ?: "未知错误"}", isBottom = true)
             }
         }
+
+    /**
+     * v2.1.4：对选中的导入文件申请持久化读取权限（OpenDocument 授予），
+     * 切后台/进程回收后仍可重读同一文件；载荷本身另有私有目录密文暂存兜底。
+     */
+    private fun takePersistableReadPermission(uri: android.net.Uri) {
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+    }
 
     private val activityLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) = viewModel.onAppForeground()

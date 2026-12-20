@@ -111,7 +111,11 @@ fun CryptoBackupDialogs(
     deviceAuthBound: Boolean = false,
     onReauthDevice: () -> Unit = {},
     onRestoreModeChange: (RestoreMode) -> Unit = {},
-    onStratumImportConfirm: (String) -> Unit = {}
+    onStratumImportConfirm: (String) -> Unit = {},
+    // v2.1.4 表单状态由 ViewModel 持有（内存）：切后台找密码/锁定恢复不丢
+    onFormPasswordChange: (String) -> Unit = {},
+    onFormPasswordConfirmChange: (String) -> Unit = {},
+    onSmartTextChange: (String) -> Unit = {}
 ) {
     var latchedState by remember { mutableStateOf(state) }
     if (state.isOpen) {
@@ -123,11 +127,11 @@ fun CryptoBackupDialogs(
         if (state.isOpen) openSessionId++
     }
 
-    var pwdInput by remember(openSessionId, displayState.mode) { mutableStateOf("") }
-    var pwdConfirm by remember(openSessionId, displayState.mode) { mutableStateOf("") }
+    val pwdInput = displayState.formPassword
+    val pwdConfirm = displayState.formPasswordConfirm
     var showPwd by remember(openSessionId, displayState.mode) { mutableStateOf(false) }
     var showPwdConfirm by remember(openSessionId, displayState.mode) { mutableStateOf(false) }
-    var smartText by remember(openSessionId) { mutableStateOf("") }
+    val smartText = displayState.smartText
 
     val topOffset = when (displayState.mode) {
         CryptoDialogMode.SMART_CONVERT -> 0.10f
@@ -195,7 +199,7 @@ fun CryptoBackupDialogs(
                 }
                 LaClaveInputBox(
                     value = smartText,
-                    onValueChange = { smartText = it },
+                    onValueChange = onSmartTextChange,
                     placeholder = "标题1\n账号:xxx\n密码:xxx\n附加信息\n\n标题2\n...\n(段落间需空行，仅支持追加导入)",
                     isDark = isDark,
                     singleLine = false,
@@ -568,7 +572,7 @@ fun CryptoBackupDialogs(
                         Spacer(Modifier.height(14.dp))
                         LaClaveInputBox(
                             value = pwdInput,
-                            onValueChange = { pwdInput = it },
+                            onValueChange = onFormPasswordChange,
                             placeholder = "输入备份密码...",
                             isDark = isDark,
                             enabled = state.isOpen && !displayState.isProcessing,
@@ -683,7 +687,7 @@ fun CryptoBackupDialogs(
                     }
                     LaClaveInputBox(
                         value = pwdInput,
-                        onValueChange = { pwdInput = it },
+                        onValueChange = onFormPasswordChange,
                         placeholder = "Stratum 备份密码（明文备份可留空）...",
                         isDark = isDark,
                         enabled = state.isOpen && !displayState.isProcessing,
@@ -767,7 +771,7 @@ fun CryptoBackupDialogs(
 
                 LaClaveInputBox(
                     value = pwdInput,
-                    onValueChange = { pwdInput = it },
+                    onValueChange = onFormPasswordChange,
                     placeholder = "设置备份密码...",
                     isDark = isDark,
                     enabled = state.isOpen && !displayState.isProcessing,
@@ -795,7 +799,7 @@ fun CryptoBackupDialogs(
                     Spacer(Modifier.height(15.dp))
                     LaClaveInputBox(
                         value = pwdConfirm,
-                        onValueChange = { pwdConfirm = it },
+                        onValueChange = onFormPasswordConfirmChange,
                         placeholder = "再次确认备份密码...",
                         isDark = isDark,
                         enabled = state.isOpen && !displayState.isProcessing,

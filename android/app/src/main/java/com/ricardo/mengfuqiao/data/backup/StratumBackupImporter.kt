@@ -98,6 +98,13 @@ object StratumBackupImporter {
     private const val TYPE_STEAM = 4
     private const val TYPE_YANDEX = 5
 
+    /**
+     * 是否为加密形态（Strong/Legacy 头）：v2.1.4 待导入暂存只允许密文落盘，
+     * 明文 JSON（含明文密钥）仅内存暂存，进程被杀需重新选文件。
+     */
+    fun isEncryptedBackup(bytes: ByteArray): Boolean =
+        hasHeader(bytes, STRONG_HEADER) || hasHeader(bytes, LEGACY_HEADER)
+
     /** 是否为 Stratum 备份（Strong / Legacy 加密头，或含 Authenticators 的明文 JSON） */
     fun isStratumBackup(bytes: ByteArray): Boolean {
         if (bytes.isEmpty() || bytes.size > MAX_BACKUP_BYTES) return false

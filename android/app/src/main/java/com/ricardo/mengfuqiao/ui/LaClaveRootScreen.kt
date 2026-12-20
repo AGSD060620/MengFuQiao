@@ -51,7 +51,7 @@ import com.ricardo.mengfuqiao.data.vault.AssetLogic
 import com.ricardo.mengfuqiao.data.vault.TOTP_ITEM_TYPE
 import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import com.ricardo.mengfuqiao.ui.passwords.PasswordListScreen
-import com.ricardo.mengfuqiao.ui.vault.VaultAssetScreen
+import com.ricardo.mengfuqiao.ui.vault.RuomengScreen
 import com.ricardo.mengfuqiao.data.vault.VaultSortMode
 import com.ricardo.mengfuqiao.ui.settings.AboutDialog
 import com.ricardo.mengfuqiao.ui.settings.CryptoBackupDialogs
@@ -292,6 +292,8 @@ fun LaClaveRootScreen(
                                         onCreateCategory = viewModel::createCategory,
                                         onRenameCategory = viewModel::renameCategory,
                                         onDeleteCategory = viewModel::deleteCategory,
+                                        onBatchChangeCategory =
+                                            viewModel::batchChangeCategory,
                                         onRestoreHistory = { note, entry ->
                                             viewModel.restorePasswordHistory(
                                                 note.id, entry.id
@@ -314,25 +316,7 @@ fun LaClaveRootScreen(
                                         }
                                     )
 
-                                    MainTab.VAULT -> VaultAssetScreen(
-                                        assets = AssetLogic.assetsOf(state.notes),
-                                        allowCopy = state.settings.allowPasswordCopy,
-                                        onSaveAsset = viewModel::saveAsset,
-                                        onToggleFavorite = { asset ->
-                                            viewModel.setNoteFavorite(
-                                                asset.id, !asset.isFavorite
-                                            )
-                                        },
-                                        onDeleteAsset = { id ->
-                                            viewModel.requestDeleteNote(id)
-                                        },
-                                        onCopyField = { asset, label, value ->
-                                            viewModel.copySensitive(
-                                                context, value,
-                                                "$label 已复制，${state.settings.clipboardClearSeconds} 秒后自动清除",
-                                                noteId = asset.id
-                                            )
-                                        },
+                                    MainTab.VAULT -> RuomengScreen(
                                         totps = TotpLogic.totpsOf(state.notes),
                                         totpPlaintextDisplay = state.settings.totpPlaintextDisplay,
                                         totpCopyRequiresAuth = state.settings.totpCopyRequiresAuth,
@@ -414,7 +398,11 @@ fun LaClaveRootScreen(
                         editingNote = editingNote,
                         editorDraft = state.editorDraft,
                         allNotes = AssetLogic.loginNotesOf(state.notes),
-                        categoryNames = state.categories.map { it.name },
+                        // 编辑时分类可选择：分类表 + 已有条目（尤其导入条目）的分类都列出
+                        categoryNames = (
+                            state.categories.map { it.name } +
+                                AssetLogic.loginNotesOf(state.notes).map { it.category }
+                            ).distinct(),
                         onOpenNew = { viewModel.openEditor(null) },
                         onDismiss = viewModel::closeEditor,
                         onSave = viewModel::saveNote,
@@ -447,7 +435,10 @@ fun LaClaveRootScreen(
                     deviceAuthBound = state.deviceAuth.bound,
                     onReauthDevice = onRequestDeviceReauth,
                     onRestoreModeChange = viewModel::setRestoreMode,
-                    onStratumImportConfirm = viewModel::executeStratumImport
+                    onStratumImportConfirm = viewModel::executeStratumImport,
+                    onFormPasswordChange = viewModel::updateCryptoFormPassword,
+                    onFormPasswordConfirmChange = viewModel::updateCryptoFormPasswordConfirm,
+                    onSmartTextChange = viewModel::updateCryptoSmartText
                 )
 
                 AboutDialog(

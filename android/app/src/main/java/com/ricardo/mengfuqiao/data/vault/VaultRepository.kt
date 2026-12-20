@@ -530,6 +530,69 @@ class VaultRepository(
         }
     }
 
+    /**
+     * 浮生页多选批量改分类：目标分类不存在时先创建（颜色取未占用色），
+     * 再在同一事务内批量更新选中 login 条目；资产/动态密钥条目不受影响。
+     * @return 实际更新条数；名称为空、为系统分类名或无可更新条目时返回 0
+     */
+    suspend fun batchChangeCategory(ids: Set<Long>, categoryName: String): Int =
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val dek = checkNotNull(activeDek) { "密码库处于锁定状态" }
+                val clean = categoryName.trim()
+                if (clean.isEmpty() || clean == ASSET_CATEGORY_NAME || ids.isEmpty()) {
+                    return@withContext 0
+                }
+                val targetIds = _notes.value
+                    .filter { it.id in ids && it.itemType == LOGIN_ITEM_TYPE }
+                    .map { it.id }
+                if (targetIds.isEmpty()) return@withContext 0
+
+                val now = System.currentTimeMillis()
+                var updatedCount = 0
+                var categoryColor = VibrantColors.PALETTE[0]
+                val writeBlock: suspend () -> Unit = {
+                    val existing = vaultDao.getCategoryByName(clean)
+                    categoryColor = existing?.colorHex ?: run {
+                        val usedColors = vaultDao.getAllCategories()
+                            .map { it.colorHex }
+                            .toSet()
+                        VibrantColors.PALETTE.firstOrNull { it !in usedColors }
+                            ?: VibrantColors.PALETTE[0]
+                    }
+                    val category = ensureCategoryLocked(clean, categoryColor, dek, now)
+                    updatedCount = vaultDao.batchUpdateEntriesCategory(
+                        ids = targetIds,
+                        newName = clean,
+                        newCategoryId = category.id,
+                        colorHex = categoryColor,
+                        updatedAt = now
+                    )
+                }
+                val db = database
+                if (db != null) db.withTransaction { writeBlock() } else writeBlock()
+
+                if (updatedCount > 0) {
+                    val targetIdSet = targetIds.toSet()
+                    _notes.value = _notes.value.map { note ->
+                        if (note.id in targetIdSet &&
+                            note.itemType == LOGIN_ITEM_TYPE
+                        ) {
+                            note.copy(
+                                category = clean,
+                                color = categoryColor,
+                                updatedAt = now
+                            )
+                        } else {
+                            note
+                        }
+                    }
+                    refreshCategoriesLocked()
+                }
+                updatedCount
+            }
+        }
+
     suspend fun deleteNote(id: Long) = mutex.withLock {
         withContext(Dispatchers.IO) {
             checkNotNull(activeDek) { "密码库处于锁定状态" }

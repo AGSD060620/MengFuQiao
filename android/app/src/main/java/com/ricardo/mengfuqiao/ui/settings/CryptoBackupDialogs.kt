@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -209,7 +213,24 @@ fun CryptoBackupDialogs(
                         .fillMaxWidth()
                         .alpha(if (state.isOpen) 1f else 0.6f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(smartConvertTint.copy(alpha = 0.14f))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    smartConvertTint.copy(alpha = if (isDark) 0.24f else 0.18f),
+                                    smartConvertTint.copy(alpha = if (isDark) 0.13f else 0.10f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isDark) 0.30f else 0.70f),
+                                    smartConvertTint.copy(alpha = if (isDark) 0.28f else 0.20f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(16.dp)
+                        )
                         .jellyClickable(enabled = state.isOpen) {
                             // 提示词本身不含敏感信息，不标记敏感；给足粘贴时间，
                             // 仍走现有剪贴板的自动清除（上限 30 分钟）。
@@ -466,6 +487,17 @@ fun CryptoBackupDialogs(
                             false -> "校验和不匹配"
                             null -> "旧格式无校验和，解密时认证"
                         }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassPanel(
+                                    isDark = isDark,
+                                    shape = RoundedCornerShape(18.dp),
+                                    elevation = 6.dp,
+                                    brush = glassCardBrush(isDark)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
                         listOf(
                             "备份版本" to "v${info.version}",
                             "加密方式" to info.kdfSummary,
@@ -489,6 +521,7 @@ fun CryptoBackupDialogs(
                                     modifier = Modifier.padding(start = 16.dp)
                                 )
                             }
+                        }
                         }
                         Spacer(Modifier.height(14.dp))
                         Row(
@@ -851,20 +884,35 @@ private fun ModalActionButton(
     onClick: () -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val buttonShape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.6f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(bgColor)
-            .jellyClickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 15.dp),
+            .shadow(
+                elevation = 7.dp,
+                shape = buttonShape,
+                clip = false,
+                ambientColor = bgColor.copy(alpha = if (isDark) 0.35f else 0.22f),
+                spotColor = bgColor.copy(alpha = if (isDark) 0.35f else 0.22f)
+            )
+            .clip(buttonShape)
+            .background(glassButtonBrush(bgColor))
+            .border(1.dp, glassEdgeBrush(isDark), buttonShape)
+            .jellyClickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
+        GlassTopHighlight(
+            isDark = isDark,
+            horizontalPadding = 16.dp,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         Text(
             text = label,
             fontSize = dimens.textBase,
             fontWeight = LaClaveBoldWeight,
-            color = textColor
+            color = textColor,
+            modifier = Modifier.padding(vertical = 15.dp)
         )
     }
 }

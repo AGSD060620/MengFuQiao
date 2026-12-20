@@ -214,6 +214,43 @@ class VaultMigrationInstrumentedTest {
         file.delete()
     }
 
+    @Test
+    fun migrate7to8_dropsAssociationTableAndPreservesEntries() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "migration-test-v8.db")
+        file.delete()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        raw.execSQL(
+            "CREATE TABLE vault_entries (id INTEGER NOT NULL, categoryName TEXT NOT NULL, " +
+                "titleEnc TEXT NOT NULL, PRIMARY KEY(id))"
+        )
+        // v7 及更早版本存在的自动填充关联表（v8 删除）
+        raw.execSQL(
+            "CREATE TABLE vault_entry_uris (uriId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "entryId INTEGER NOT NULL, uriValue TEXT NOT NULL, uriType INTEGER NOT NULL, " +
+                "uriHash TEXT NOT NULL, isAutoLearned INTEGER NOT NULL, lastMatchedAt INTEGER NOT NULL)"
+        )
+        raw.execSQL("INSERT INTO vault_entries VALUES (1, '社交', 'v2:iv:ct')")
+        raw.execSQL(
+            "INSERT INTO vault_entry_uris (entryId, uriValue, uriType, uriHash, " +
+                "isAutoLearned, lastMatchedAt) VALUES (1, 'v2:a:b', 2, 'hash', 0, 1)"
+        )
+        raw.version = 7
+
+        LaClaveDatabase.MIGRATION_7_8.migrate(FrameworkSQLiteDatabase(raw))
+
+        raw.rawQuery("SELECT titleEnc FROM vault_entries WHERE id=1", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("v2:iv:ct", c.getString(0))
+        }
+        raw.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='vault_entry_uris'",
+            null
+        ).use { c -> assertTrue(!c.moveToFirst()) }
+        raw.close()
+        file.delete()
+    }
+
     /**
      * 阶段8 原子恢复真机验证：完全替换成功切换；结构非法的恢复被拒绝
      * 且现有保险库原样保留（事务回滚/写前校验）。
@@ -225,7 +262,7 @@ class VaultMigrationInstrumentedTest {
             .allowMainThreadQueries()
             .build()
         try {
-            val repo = VaultRepository(db.vaultDao(), db.vaultEntryUriDao(), db)
+            val repo = VaultRepository(db.vaultDao(), db)
             val dek = ByteArray(32).also { SecureRandom().nextBytes(it) }
             repo.unlockWithDek(dek)
             repo.upsertNote(
@@ -264,8 +301,7 @@ class VaultMigrationInstrumentedTest {
                     PassNoteDto(
                         id = 7L, title = "备份条目", category = "社交",
                         account = "backup@example.com",
-                        password = "Backup!Pass#2026",
-                        uris = listOf("https://example.com")
+                        password = "Backup!Pass#2026"
                     )
                 ),
                 RestoreMode.REPLACE

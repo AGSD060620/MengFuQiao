@@ -1881,9 +1881,14 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 val result = withContext(Dispatchers.Default) {
                     StratumBackupImporter.importStratumBackup(bytes, pwdChars)
                 }
-                // 合并导入：同 id 冲突由 RestoreLogic 重新分配，不覆盖现有库
+                // 合并导入：导入条目是临时编号，先重分配 id 再合并，
+                // 避免与本地条目同 id 覆盖/被跳过
+                val reassigned = StratumBackupImporter.reassignIdsForMerge(
+                    result.notes,
+                    _uiState.value.notes.map { it.id }.toSet()
+                )
                 val summary = vaultRepo.restoreImportedNotes(
-                    result.notes, RestoreMode.MERGE
+                    reassigned, RestoreMode.MERGE
                 )
                 pendingStratumBytes = null
                 _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }

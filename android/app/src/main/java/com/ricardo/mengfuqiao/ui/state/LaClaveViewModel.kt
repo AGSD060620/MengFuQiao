@@ -5,21 +5,22 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ricardo.mengfuqiao.LaClaveApp
-import com.ricardo.mengfuqiao.core.autofill.InstalledAppCatalog
 import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
 import com.ricardo.mengfuqiao.core.crypto.BiometricKeyManager
 import com.ricardo.mengfuqiao.core.crypto.KeystoreEnvelopeManager
-import com.ricardo.mengfuqiao.core.crypto.MasterPasswordEngine
+import com.ricardo.mengfuqiao.core.crypto.DeviceKeyManager
+import com.ricardo.mengfuqiao.core.crypto.LegacyMasterPasswordEngine
 import com.ricardo.mengfuqiao.data.db.MigrationGuard
 import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.migration.LegacyV1ToRoomMigrator
 import com.ricardo.mengfuqiao.core.security.AutoLockCoordinator
 import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
-import com.ricardo.mengfuqiao.core.security.BiometricBindingState
-import com.ricardo.mengfuqiao.core.security.BiometricFailureKind
-import com.ricardo.mengfuqiao.core.security.BiometricUnlockPolicy
-import com.ricardo.mengfuqiao.core.security.BiometricUnlockRoute
+import com.ricardo.mengfuqiao.core.security.DeviceAuthFailureKind
+import com.ricardo.mengfuqiao.core.security.DeviceAuthPolicy
+import com.ricardo.mengfuqiao.core.security.DeviceUnlockRoute
+import com.ricardo.mengfuqiao.core.security.TransitionDecision
+import com.ricardo.mengfuqiao.core.security.VaultAuthState
 import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
 import javax.crypto.Cipher
 import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
@@ -45,23 +46,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 指纹解锁准备结果：Activity 据此决定弹 CryptoObject 弹窗、bootstrap 弹窗或无动作（已回退主密码） */
-sealed interface BiometricUnlockPrep {
-    data class CryptoReady(val cipher: Cipher) : BiometricUnlockPrep
-    data object Bootstrap : BiometricUnlockPrep
-    data object HandledFallback : BiometricUnlockPrep
-}
-
-/** 指纹启用准备结果 */
-sealed interface BiometricEnablePrep {
-    data class CryptoReady(val cipher: Cipher) : BiometricEnablePrep
-    data object Handled : BiometricEnablePrep
-}
-
-/** 阶段8 导出前指纹重新验证准备结果 */
-sealed interface BiometricReauthPrep {
-    data class CryptoReady(val cipher: Cipher) : BiometricReauthPrep
-    data object Handled : BiometricReauthPrep
+/** 设备认证准备结果：Activity 据此弹 CryptoObject 弹窗、旧过渡 UI 认证或无动作 */
+sealed interface DeviceAuthPrep {
+    data class CryptoReady(
+        val cipher: Cipher,
+        val allowDeviceCredential: Boolean,
+        val title: String,
+        val subtitle: String,
+        val negativeButtonText: String = "取消"
+    ) : DeviceAuthPrep
+    data object LegacyGate : DeviceAuthPrep
+    data object Handled : DeviceAuthPrep
 }
 
 class LaClaveViewModel(application: Application) : AndroidViewModel(application) {
@@ -123,19 +118,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             }
             hasActiveEntriesCached = hasEntries
             hasCompletedFirstSetupCached = firstSetupDone
-            val meta = cleanupLegacyWrapIfMasterReady()
-            _uiState.update {
-                it.copy(
-                    isMigrationReady = true,
-                    masterPassword = it.masterPassword.copy(
-                        isSet = MasterPasswordEngine.isMasterSet(meta)
-                    ),
-                    biometric = it.biometric.copy(
-                        enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED
-                    ),
-                    vaultCreatedAt = meta?.createdAt ?: 0L
-                )
-            }
+            // 只判定认证状态，不提前清除任何旧包裹（过渡成功后才清，防丢数据）
+            refreshDeviceAuthState()
+            _uiState.update { it.copy(isMigrationReady = true) }
         }
 
         viewModelScope.launch {
@@ -156,20 +141,6 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
-            vaultRepo.associations.collect { associations ->
-                _uiState.update { state ->
-                    state.copy(
-                        associations = if (state.isAuthPassed) {
-                            associations
-                        } else {
-                            emptyList()
-                        }
-                    )
-                }
-            }
-        }
-
-        viewModelScope.launch {
             vaultRepo.notes.collect { notes ->
                 _uiState.update { state ->
                     if (state.isAuthPassed) hasActiveEntriesCached = notes.isNotEmpty()
@@ -180,244 +151,734 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun bindingStateOf(meta: VaultMetaEntity?): BiometricBindingState =
-        BiometricUnlockPolicy.resolveBindingState(
-            masterSet = MasterPasswordEngine.isMasterSet(meta),
-            hasDeviceWrap = meta?.wrappedDekByDevice != null && meta.wrappedDekByDeviceIv != null,
-            hasBiometricKey = BiometricKeyManager.keyExists()
+    // ---- 设备认证（指纹 / 锁屏密码）与存量过渡 ----
+    //
+    // 日常解锁只有一条路：v2 设备密钥 CryptoObject 真解封 DEK。
+    // 存量用户（旧主密码包裹 / 旧 v1 指纹包裹 / 旧无认证 key_wrap）首次解锁
+    // 走旧路径拿到 DEK 后，立即弹指纹/锁屏认证 v2 包裹；成功才清除旧包裹，
+    // 取消/失败保留旧包裹下次重试，绝不丢数据。设备认证不可用时旧路径
+    // 本次可进入（紧急入口），提示设置锁屏/指纹后下次再过渡。
+
+    private enum class PendingAuthPurpose {
+        UNLOCK, LEGACY_V1_UNLOCK, TRANSITION_WRAP, FRESH_SETUP_WRAP,
+        REBIND_WRAP, EXPORT_REAUTH
+    }
+
+    private var pendingPurpose: PendingAuthPurpose? = null
+    private var pendingCipher: Cipher? = null
+    private var pendingWrappedDek: String? = null
+    private var pendingDekVersion: Int = 1
+    private var pendingDekForWrap: ByteArray? = null
+    private var pendingUnlockEvent: SecurityEventType? = null
+    private var pendingAllowDeviceCredential: Boolean = true
+    private var pendingTitle: String = ""
+    private var pendingSubtitle: String = ""
+    private var pendingNegativeButton: String = "取消"
+
+    private fun setPendingCrypto(
+        purpose: PendingAuthPurpose,
+        cipher: Cipher,
+        allowDeviceCredential: Boolean,
+        title: String,
+        subtitle: String,
+        negativeButtonText: String = "取消"
+    ): DeviceAuthPrep {
+        pendingPurpose = purpose
+        pendingCipher = cipher
+        pendingAllowDeviceCredential = allowDeviceCredential
+        pendingTitle = title
+        pendingSubtitle = subtitle
+        pendingNegativeButton = negativeButtonText
+        return DeviceAuthPrep.CryptoReady(
+            cipher, allowDeviceCredential, title, subtitle, negativeButtonText
         )
-
-    /**
-     * 阶段9 安全事件记录：只记事件类型与非敏感计数 detail（写入前过滤），
-     * 绝不记录密码/密钥/验证码/解密内容。记录失败不阻断主流程。
-     */
-    fun recordSecurityEvent(type: SecurityEventType, detail: String = "") {
-        viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    db.vaultDao().insertSecurityEvent(
-                        SecurityEventEntity(
-                            type = type.name,
-                            detail = SecurityEventSanitizer.sanitizeDetail(detail),
-                            createdAt = System.currentTimeMillis()
-                        )
-                    )
-                    db.vaultDao().pruneSecurityEvents()
-                }
-            }
-        }
     }
 
-    /** 加载最近安全事件供安全中心展示；scanDetail 非空时先记一次检测事件 */
-    fun refreshSecurityEvents(scanDetail: String? = null) {
-        viewModelScope.launch {
-            val records = runCatching {
-                withContext(Dispatchers.IO) {
-                    if (scanDetail != null) {
-                        db.vaultDao().insertSecurityEvent(
-                            SecurityEventEntity(
-                                type = SecurityEventType.SECURITY_SCAN.name,
-                                detail = SecurityEventSanitizer
-                                    .sanitizeDetail(scanDetail),
-                                createdAt = System.currentTimeMillis()
-                            )
-                        )
-                        db.vaultDao().pruneSecurityEvents()
-                    }
-                    db.vaultDao().getRecentSecurityEvents(100).map { row ->
-                        SecurityEventRecord(
-                            id = row.id,
-                            type = runCatching {
-                                SecurityEventType.valueOf(row.type)
-                            }.getOrNull(),
-                            typeName = row.type,
-                            detail = row.detail,
-                            createdAt = row.createdAt
-                        )
-                    }
-                }
-            }.getOrDefault(emptyList())
-            if (_uiState.value.isAuthPassed) {
-                _uiState.update { it.copy(securityEvents = records) }
-            }
-        }
+    private fun clearPendingAuth(wipeDek: Boolean = true) {
+        if (wipeDek) AesGcmCipher.wipe(pendingDekForWrap)
+        pendingDekForWrap = null
+        pendingPurpose = null
+        pendingCipher = null
+        pendingWrappedDek = null
+        pendingUnlockEvent = null
     }
 
-    /**
-     * vault_meta 主密码包裹就绪后消除旧无认证路径：清除 DataStore key_wrap、
-     * 删除旧 KEK 别名、清掉阶段2 遗留的假设备包裹（有包裹无绑定密钥）。
-     * 不保留回滚副本——保留即保留无认证解封 DEK 的通道。返回清理后的 meta。
-     */
-    private suspend fun cleanupLegacyWrapIfMasterReady(): VaultMetaEntity? {
-        var meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-        if (!BiometricUnlockPolicy.shouldClearLegacyKeyWrap(MasterPasswordEngine.isMasterSet(meta))) {
-            return meta
-        }
-        prefsRepo.clearKeyWrap()
-        withContext(Dispatchers.IO) { KeystoreEnvelopeManager.deleteLegacyKey() }
-        if (bindingStateOf(meta) == BiometricBindingState.STALE_WRAP_WITHOUT_KEY && meta != null) {
-            val cleaned = meta.copy(
-                wrappedDekByDevice = null,
-                wrappedDekByDeviceIv = null,
-                updatedAt = System.currentTimeMillis()
-            )
-            withContext(Dispatchers.IO) { db.vaultDao().upsertVaultMeta(cleaned) }
-            meta = cleaned
-        }
-        return meta
+    /** 内部已准备好的 CryptoObject 弹窗（过渡包裹等），供界面 effect 续弹 */
+    fun resumePendingDeviceAuth(): DeviceAuthPrep {
+        val cipher = pendingCipher ?: return DeviceAuthPrep.Handled
+        return DeviceAuthPrep.CryptoReady(
+            cipher, pendingAllowDeviceCredential,
+            pendingTitle, pendingSubtitle, pendingNegativeButton
+        )
     }
 
-    /** 清除指纹绑定：删 meta 设备包裹 + 删 Keystore 绑定密钥 */
-    private suspend fun clearBiometricBinding() {
+    private suspend fun authStateOf(
+        meta: VaultMetaEntity?,
+        hasLegacyKeyWrap: Boolean,
+        hasEntries: Boolean
+    ): VaultAuthState = DeviceAuthPolicy.resolveVaultAuthState(
+        hasV2Wrap = DeviceKeyManager.isV2Wrap(meta?.wrappedDekByDevice) &&
+            meta?.wrappedDekByDeviceIv != null,
+        hasV2Key = DeviceKeyManager.keyExists(),
+        hasLegacyMasterWrap = LegacyMasterPasswordEngine.hasLegacyMasterWrap(meta),
+        hasLegacyKeyWrap = hasLegacyKeyWrap,
+        hasEntries = hasEntries
+    )
+
+    private suspend fun refreshDeviceAuthState(): VaultAuthState {
         val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-        if (meta != null && (meta.wrappedDekByDevice != null || meta.wrappedDekByDeviceIv != null)) {
+        val hasKeyWrap = prefsRepo.getKeyWrap() != null
+        val hasEntries = withContext(Dispatchers.IO) { db.vaultDao().hasActiveEntries() }
+        val state = authStateOf(meta, hasKeyWrap, hasEntries)
+        _uiState.update {
+            it.copy(
+                deviceAuth = it.deviceAuth.copy(
+                    bound = state == VaultAuthState.DEVICE_BOUND,
+                    authState = state,
+                ),
+                vaultCreatedAt = meta?.createdAt ?: it.vaultCreatedAt
+            )
+        }
+        return state
+    }
+
+    /**
+     * v2 绑定成功后清除旧路径残留：旧主密码字段、key_wrap、v1 密钥、旧无认证
+     * KEK、旧主密码偏好。仅在 v2 包裹已持久化/已成功解封后调用，绝不提前清。
+     */
+    private suspend fun cleanupLegacyResidue() {
+        val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+        if (meta != null && (meta.wrappedDekByMaster != null || meta.masterSalt != null ||
+                meta.kdfAlgorithm != null || meta.kdfParamsJson != null)
+        ) {
             withContext(Dispatchers.IO) {
                 db.vaultDao().upsertVaultMeta(
                     meta.copy(
-                        wrappedDekByDevice = null,
-                        wrappedDekByDeviceIv = null,
+                        kdfAlgorithm = null,
+                        kdfParamsJson = null,
+                        masterSalt = null,
+                        wrappedDekByMaster = null,
+                        wrappedDekByMasterIv = null,
                         updatedAt = System.currentTimeMillis()
                     )
                 )
             }
         }
-        withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
-        _uiState.update { it.copy(biometric = it.biometric.copy(enabled = false)) }
+        prefsRepo.clearKeyWrap()
+        prefsRepo.clearLegacyMasterPrefs()
+        withContext(Dispatchers.IO) {
+            BiometricKeyManager.deleteKey()
+            KeystoreEnvelopeManager.deleteLegacyKey()
+        }
     }
 
-    // ---- 阶段3 指纹绑定解锁 ----
-
-    private var pendingBiometricWrappedDek: String? = null
-    private var pendingBiometricDekVersion: Int = 1
-    private var pendingEnableDek: ByteArray? = null
-
     /**
-     * 指纹入口准备：按绑定状态与可用性路由。
-     * 未启用/不可用/密钥失效一律回退主密码入口并给明确文案；
-     * 主密码未设置时走一次性 bootstrap；已启用则返回待授权的解密 Cipher。
+     * 解锁入口准备：按认证状态路由。已绑定走 v2 CryptoObject；存量走旧路径
+     * 后过渡；新用户走首次创建；不可用/损坏给明确文案，不回退主密码。
      */
-    suspend fun prepareBiometricUnlock(): BiometricUnlockPrep {
-        val meta = cleanupLegacyWrapIfMasterReady()
-        val binding = bindingStateOf(meta)
-        val available = BiometricAuthHelper.canAuthenticateStrong(getApplication())
-        return when (val route = BiometricUnlockPolicy.decideUnlockRoute(binding, available)) {
-            BiometricUnlockRoute.BOOTSTRAP_THEN_MASTER_SETUP -> BiometricUnlockPrep.Bootstrap
-            BiometricUnlockRoute.MASTER_PASSWORD_NOT_ENABLED,
-            BiometricUnlockRoute.MASTER_PASSWORD_UNAVAILABLE -> {
-                BiometricUnlockPolicy.routeMessage(route)?.let {
-                    showAlert(it, isBottom = true, durationMs = 3500L)
-                }
-                openMasterPasswordVerify()
-                BiometricUnlockPrep.HandledFallback
-            }
-            BiometricUnlockRoute.BIOMETRIC_CRYPTO -> {
+    suspend fun prepareDeviceUnlock(): DeviceAuthPrep {
+        if (pendingCipher != null) return resumePendingDeviceAuth()
+        val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+        val hasKeyWrap = prefsRepo.getKeyWrap() != null
+        val hasEntries = withContext(Dispatchers.IO) { db.vaultDao().hasActiveEntries() }
+        val state = authStateOf(meta, hasKeyWrap, hasEntries)
+        _uiState.update {
+            it.copy(
+                deviceAuth = it.deviceAuth.copy(
+                    bound = state == VaultAuthState.DEVICE_BOUND,
+                    authState = state
+                )
+            )
+        }
+        val deviceAvailable =
+            BiometricAuthHelper.canAuthenticateDeviceCrypto(getApplication())
+        val legacyV1Available =
+            DeviceAuthPolicy.isLegacyV1Wrap(meta?.wrappedDekByDevice) &&
+                meta?.wrappedDekByDeviceIv != null &&
+                BiometricKeyManager.keyExists() &&
+                BiometricAuthHelper.canAuthenticateStrong(getApplication())
+        return when (val route = DeviceAuthPolicy.decideUnlockRoute(
+            state, deviceAvailable, legacyV1Available
+        )) {
+            DeviceAuthRoute.DEVICE_CRYPTO -> {
                 val wrapped = meta?.wrappedDekByDevice
                 val iv = meta?.wrappedDekByDeviceIv
                 if (meta == null || wrapped == null || iv == null) {
-                    showAlert("尚未启用指纹解锁，请先用主密码解锁，并在设置中启用", isBottom = true)
-                    openMasterPasswordVerify()
-                    return BiometricUnlockPrep.HandledFallback
-                }
-                try {
-                    val cipher = withContext(Dispatchers.IO) {
-                        BiometricKeyManager.newDecryptCipher(iv)
-                    }
-                    pendingBiometricWrappedDek = wrapped
-                    pendingBiometricDekVersion = meta.dekVersion
-                    BiometricUnlockPrep.CryptoReady(cipher)
-                } catch (e: Exception) {
-                    if (BiometricKeyManager.isKeyInvalidated(e)) {
-                        onBiometricKeyInvalidated()
-                    } else {
-                        showAlert(
-                            BiometricUnlockPolicy.fallbackMessage(BiometricFailureKind.UNKNOWN),
-                            isBottom = true
+                    showAlert("设备认证绑定不完整，只能重置后用加密备份恢复", isBottom = true)
+                    DeviceAuthPrep.Handled
+                } else {
+                    try {
+                        val cipher = withContext(Dispatchers.IO) {
+                            DeviceKeyManager.newDecryptCipher(iv)
+                        }
+                        pendingWrappedDek = wrapped
+                        pendingDekVersion = meta.dekVersion
+                        setPendingCrypto(
+                            PendingAuthPurpose.UNLOCK, cipher,
+                            allowDeviceCredential = true,
+                            title = "解锁梦浮桥",
+                            subtitle = if (android.os.Build.VERSION.SDK_INT >=
+                                android.os.Build.VERSION_CODES.R
+                            ) {
+                                "验证指纹或锁屏密码以解锁"
+                            } else {
+                                "验证指纹以解锁（当前系统锁屏密码不能解封）"
+                            }
                         )
-                        openMasterPasswordVerify()
+                    } catch (e: Exception) {
+                        if (DeviceKeyManager.isKeyInvalidated(e)) {
+                            onBoundKeyInvalidated(meta)
+                        } else {
+                            showAlert(
+                                DeviceAuthPolicy.failureMessage(
+                                    DeviceAuthFailureKind.UNKNOWN
+                                ),
+                                isBottom = true
+                            )
+                        }
+                        DeviceAuthPrep.Handled
                     }
-                    BiometricUnlockPrep.HandledFallback
                 }
+            }
+            DeviceAuthRoute.LEGACY_V1_THEN_TRANSITION -> {
+                val wrapped = meta?.wrappedDekByDevice
+                val iv = meta?.wrappedDekByDeviceIv
+                if (meta == null || wrapped == null || iv == null) {
+                    openLegacyMasterDialog()
+                    DeviceAuthPrep.Handled
+                } else {
+                    try {
+                        val cipher = withContext(Dispatchers.IO) {
+                            BiometricKeyManager.newDecryptCipher(iv)
+                        }
+                        pendingWrappedDek = wrapped
+                        pendingDekVersion = meta.dekVersion
+                        setPendingCrypto(
+                            PendingAuthPurpose.LEGACY_V1_UNLOCK, cipher,
+                            allowDeviceCredential = false,
+                            title = "一次性过渡验证",
+                            subtitle = "验证指纹，之后只用指纹和锁屏密码解锁",
+                            negativeButtonText = "使用旧主密码"
+                        )
+                    } catch (e: Exception) {
+                        if (BiometricKeyManager.isKeyInvalidated(e)) {
+                            // 旧指纹已变更：删失效 v1 密钥，改走一次性旧主密码
+                            withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
+                            recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
+                            showAlert(
+                                "指纹信息已变更，请用旧主密码完成一次性过渡",
+                                isBottom = true, durationMs = 4000L
+                            )
+                            openLegacyMasterDialog()
+                        } else {
+                            showAlert("指纹验证不可用，请用旧主密码完成一次性过渡", isBottom = true)
+                            openLegacyMasterDialog()
+                        }
+                        DeviceAuthPrep.Handled
+                    }
+                }
+            }
+            DeviceAuthRoute.LEGACY_MASTER_THEN_TRANSITION -> {
+                openLegacyMasterDialog()
+                DeviceAuthPrep.Handled
+            }
+            DeviceAuthRoute.LEGACY_GATE_THEN_TRANSITION -> DeviceAuthPrep.LegacyGate
+            DeviceAuthRoute.FRESH_SETUP_CRYPTO -> prepareFreshSetup(hasEntries)
+            DeviceAuthRoute.DEVICE_AUTH_UNAVAILABLE -> {
+                showAlert(
+                    BiometricAuthHelper.deviceAuthUnavailableMessage(getApplication()),
+                    isBottom = true, durationMs = 4500L
+                )
+                DeviceAuthPrep.Handled
+            }
+            DeviceAuthRoute.BROKEN_BINDING -> {
+                showAlert(
+                    DeviceAuthPolicy.routeMessage(route)
+                        ?: "设备认证绑定已失效，只能重置后用加密备份恢复",
+                    isBottom = true, durationMs = 4500L
+                )
+                DeviceAuthPrep.Handled
             }
         }
     }
 
-    /** CryptoObject 认证成功：用已授权 Cipher 解封 DEK 并进入；失败回退主密码 */
-    fun completeBiometricUnlock(authorizedCipher: Cipher) {
-        val wrapped = pendingBiometricWrappedDek
-        val dekVersion = pendingBiometricDekVersion
-        pendingBiometricWrappedDek = null
-        if (wrapped == null) {
-            showAlert("指纹验证未通过，请使用主密码解锁", isBottom = true)
-            openMasterPasswordVerify()
-            return
-        }
-        viewModelScope.launch {
-            var dek: ByteArray? = null
-            try {
-                dek = withContext(Dispatchers.IO) {
-                    BiometricKeyManager.unwrapDekWithAuthorizedCipher(
-                        authorizedCipher, wrapped, dekVersion
+    /** v2 密钥失效：有旧包裹可恢复则转过渡，无旧路径则标记损坏待重置恢复 */
+    private suspend fun onBoundKeyInvalidated(meta: VaultMetaEntity?) {
+        recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
+        val hasKeyWrap = prefsRepo.getKeyWrap() != null
+        when {
+            LegacyMasterPasswordEngine.hasLegacyMasterWrap(meta) -> {
+                _uiState.update {
+                    it.copy(
+                        deviceAuth = it.deviceAuth.copy(
+                            bound = false,
+                            authState = VaultAuthState.LEGACY_MASTER_TRANSITION
+                        )
                     )
                 }
-                enterWithDek(dek, SecurityEventType.UNLOCK_SUCCESS_BIOMETRIC)
-            } catch (e: Exception) {
-                if (BiometricKeyManager.isKeyInvalidated(e)) {
-                    onBiometricKeyInvalidated()
-                } else {
-                    showAlert("指纹验证未通过，请使用主密码解锁", isBottom = true)
-                    openMasterPasswordVerify()
+                showAlert(
+                    "设备认证绑定已失效，请用旧主密码完成一次性过渡",
+                    isBottom = true, durationMs = 4500L
+                )
+                openLegacyMasterDialog()
+            }
+            hasKeyWrap -> {
+                _uiState.update {
+                    it.copy(
+                        deviceAuth = it.deviceAuth.copy(
+                            bound = false,
+                            authState = VaultAuthState.LEGACY_KEYWRAP_TRANSITION
+                        )
+                    )
                 }
-            } finally {
-                AesGcmCipher.wipe(dek)
+                showAlert(
+                    "设备认证绑定已失效，请点击屏幕重新完成一次性过渡",
+                    isBottom = true, durationMs = 4500L
+                )
+            }
+            else -> {
+                _uiState.update {
+                    it.copy(
+                        deviceAuth = it.deviceAuth.copy(
+                            bound = false,
+                            authState = VaultAuthState.BROKEN
+                        )
+                    )
+                }
+                showAlert(
+                    DeviceAuthPolicy.failureMessage(DeviceAuthFailureKind.KEY_INVALIDATED),
+                    isBottom = true, durationMs = 5000L
+                )
             }
         }
     }
 
-    /** 指纹失败/取消/锁定/不可用：回退主密码入口并给明确文案，绑定保留（密钥失效除外） */
-    fun onBiometricUnlockError(errorCode: Int) {
-        pendingBiometricWrappedDek = null
-        val kind = BiometricUnlockPolicy.mapBiometricErrorCode(errorCode)
-        if (kind != BiometricFailureKind.USER_CANCELLED &&
-            kind != BiometricFailureKind.NEGATIVE_BUTTON
-        ) {
-            recordSecurityEvent(
-                SecurityEventType.UNLOCK_FAILED, "method=biometric"
-            )
+    /** 首次创建：生成 DEK 并经指纹/锁屏 CryptoObject v2 包裹，不设主密码 */
+    private suspend fun prepareFreshSetup(hasEntries: Boolean): DeviceAuthPrep {
+        if (hasEntries) {
+            // 有条目却无包裹：绝不生成新 DEK 孤儿化旧数据
+            _uiState.update {
+                it.copy(
+                    deviceAuth = it.deviceAuth.copy(
+                        bound = false, authState = VaultAuthState.BROKEN
+                    )
+                )
+            }
+            showAlert("保险库绑定已失效，只能重置后用加密备份恢复", isBottom = true)
+            return DeviceAuthPrep.Handled
         }
-        showAlert(BiometricUnlockPolicy.fallbackMessage(kind), isBottom = true, durationMs = 3500L)
-        openMasterPasswordVerify()
-    }
-
-    /** 密钥失效（指纹集变更）：清除绑定，主密码解锁后可重新启用 */
-    private suspend fun onBiometricKeyInvalidated() {
-        recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
-        clearBiometricBinding()
-        // 失效后重新提示启用（覆盖此前的拒绝记录）
-        prefsRepo.setBiometricEnablePromptDismissed(false)
-        showAlert(
-            BiometricUnlockPolicy.fallbackMessage(BiometricFailureKind.KEY_INVALIDATED),
-            isBottom = true,
-            durationMs = 4000L
-        )
-        openMasterPasswordVerify()
+        val dek = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        return try {
+            val cipher = withContext(Dispatchers.IO) {
+                DeviceKeyManager.createFreshKey()
+                DeviceKeyManager.newEncryptCipher()
+            }
+            AesGcmCipher.wipe(pendingDekForWrap)
+            pendingDekForWrap = dek
+            pendingUnlockEvent = SecurityEventType.UNLOCK_SUCCESS_DEVICE
+            setPendingCrypto(
+                PendingAuthPurpose.FRESH_SETUP_WRAP, cipher,
+                allowDeviceCredential = true,
+                title = "创建保险库",
+                subtitle = "验证指纹或锁屏密码绑定本机，之后用它解锁"
+            )
+        } catch (_: Exception) {
+            AesGcmCipher.wipe(dek)
+            withContext(Dispatchers.IO) { DeviceKeyManager.deleteKey() }
+            showAlert("创建保险库失败，请确认已设置锁屏密码后重试", isBottom = true)
+            DeviceAuthPrep.Handled
+        }
     }
 
     /**
-     * 一次性 bootstrap：主密码未设置时，经指纹/锁屏认证后以旧 key_wrap 取得 DEK，
-     * enterWithDek 随即强制设置主密码；设置完成即清除 key_wrap 并删除旧 KEK。
-     * 主密码已设置时此路径拒绝执行，杜绝无认证解封。
+     * 旧路径已拿到 DEK：立即弹指纹/锁屏认证 v2 包裹完成过渡（取消保留旧包裹
+     * 下次重试、不进入）；设备认证不可用时本次紧急进入并保留旧包裹。
+     * 调用方负责清零传入的 dek（本函数内部复制）。
      */
-    fun onBootstrapAuthenticated() {
+    private suspend fun beginTransitionWrap(
+        dek: ByteArray,
+        unlockEvent: SecurityEventType
+    ) {
+        val deviceAvailable =
+            BiometricAuthHelper.canAuthenticateDeviceCrypto(getApplication())
+        if (DeviceAuthPolicy.decideTransition(deviceAvailable) ==
+            TransitionDecision.ENTER_LEGACY_EMERGENCY
+        ) {
+            showAlert(
+                "当前无法绑定指纹/锁屏密码（${BiometricAuthHelper
+                    .deviceAuthUnavailableMessage(getApplication())}），" +
+                    "本次先进入，下次解锁再完成一次性过渡",
+                isBottom = true, durationMs = 6000L
+            )
+            enterWithDek(dek, unlockEvent)
+            refreshDeviceAuthState()
+            return
+        }
+        try {
+            val cipher = withContext(Dispatchers.IO) {
+                DeviceKeyManager.createFreshKey()
+                DeviceKeyManager.newEncryptCipher()
+            }
+            AesGcmCipher.wipe(pendingDekForWrap)
+            pendingDekForWrap = dek.copyOf()
+            pendingUnlockEvent = unlockEvent
+            setPendingCrypto(
+                PendingAuthPurpose.TRANSITION_WRAP, cipher,
+                allowDeviceCredential = true,
+                title = "绑定指纹和锁屏密码",
+                subtitle = "再验证一次指纹或锁屏密码完成一次性过渡，之后只用它解锁"
+            )
+            // 通知界面续弹 CryptoObject 弹窗
+            _uiState.update {
+                it.copy(
+                    deviceAuth = it.deviceAuth.copy(
+                        promptRequest = it.deviceAuth.promptRequest + 1
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // 绑定技术失败不锁人：保留旧包裹本次进入，下次解锁重试过渡
+            withContext(Dispatchers.IO) { DeviceKeyManager.deleteKey() }
+            showAlert(
+                "绑定指纹/锁屏密码失败，本次先进入，下次解锁再完成一次性过渡",
+                isBottom = true, durationMs = 5000L
+            )
+            enterWithDek(dek, unlockEvent)
+            refreshDeviceAuthState()
+        }
+    }
+
+    /** CryptoObject 认证成功：按待处理目的真解封/包裹 DEK */
+    fun completeDeviceAuth(authorizedCipher: Cipher) {
+        val purpose = pendingPurpose ?: return
+        val wrapped = pendingWrappedDek
+        val dekVersion = pendingDekVersion
+        val dekForWrap = pendingDekForWrap
+        val unlockEvent = pendingUnlockEvent
+        pendingPurpose = null
+        pendingCipher = null
+        pendingWrappedDek = null
+        pendingDekForWrap = null
+        pendingUnlockEvent = null
+        viewModelScope.launch {
+            var dek: ByteArray? = null
+            try {
+                when (purpose) {
+                    PendingAuthPurpose.UNLOCK,
+                    PendingAuthPurpose.EXPORT_REAUTH -> {
+                        if (wrapped == null) throw IllegalStateException("包裹缺失")
+                        dek = withContext(Dispatchers.IO) {
+                            DeviceKeyManager.unwrapDekWithAuthorizedCipher(
+                                authorizedCipher, wrapped, dekVersion
+                            )
+                        }
+                        if (purpose == PendingAuthPurpose.UNLOCK) {
+                            if (enterWithDek(
+                                    dek, SecurityEventType.UNLOCK_SUCCESS_DEVICE
+                                )
+                            ) {
+                                // v2 已成功解封，才清除旧路径残留
+                                cleanupLegacyResidue()
+                                refreshDeviceAuthState()
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    cryptoDialog = CryptoDialogState(
+                                        isOpen = true, mode = CryptoDialogMode.EXPORT
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    PendingAuthPurpose.LEGACY_V1_UNLOCK -> {
+                        if (wrapped == null) throw IllegalStateException("包裹缺失")
+                        dek = withContext(Dispatchers.IO) {
+                            BiometricKeyManager.unwrapDekWithAuthorizedCipher(
+                                authorizedCipher, wrapped, dekVersion
+                            )
+                        }
+                        beginTransitionWrap(
+                            dek, SecurityEventType.UNLOCK_SUCCESS_BIOMETRIC
+                        )
+                    }
+                    PendingAuthPurpose.TRANSITION_WRAP,
+                    PendingAuthPurpose.FRESH_SETUP_WRAP,
+                    PendingAuthPurpose.REBIND_WRAP -> {
+                        if (dekForWrap == null) throw IllegalStateException("DEK 缺失")
+                        dek = dekForWrap
+                        val meta = withContext(Dispatchers.IO) {
+                            db.vaultDao().getVaultMeta()
+                        }
+                        val now = System.currentTimeMillis()
+                        val base = meta ?: VaultMetaEntity(
+                            createdAt = now, updatedAt = now
+                        )
+                        val (wrappedV2, iv) = withContext(Dispatchers.IO) {
+                            DeviceKeyManager.wrapDekWithAuthorizedCipher(
+                                authorizedCipher, dek, base.dekVersion
+                            )
+                        }
+                        // 单次 upsert 原子完成：写 v2 包裹 + 清旧主密码字段
+                        withContext(Dispatchers.IO) {
+                            db.vaultDao().upsertVaultMeta(
+                                base.copy(
+                                    kdfAlgorithm = null,
+                                    kdfParamsJson = null,
+                                    masterSalt = null,
+                                    wrappedDekByMaster = null,
+                                    wrappedDekByMasterIv = null,
+                                    wrappedDekByDevice = wrappedV2,
+                                    wrappedDekByDeviceIv = iv,
+                                    createdAt = if (base.createdAt > 0L) {
+                                        base.createdAt
+                                    } else {
+                                        now
+                                    },
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                        // v2 包裹已持久化，才清除其余旧路径
+                        check(
+                            DeviceAuthPolicy.shouldClearLegacyWraps(
+                                v2WrapPersisted = true
+                            )
+                        )
+                        cleanupLegacyResidue()
+                        refreshDeviceAuthState()
+                        when (purpose) {
+                            PendingAuthPurpose.REBIND_WRAP -> {
+                                recordSecurityEvent(
+                                    SecurityEventType.DEVICE_AUTH_BOUND
+                                )
+                                showAlert("已重新绑定指纹和锁屏密码", isBottom = true)
+                            }
+                            PendingAuthPurpose.TRANSITION_WRAP -> {
+                                recordSecurityEvent(
+                                    SecurityEventType.LEGACY_TRANSITION_COMPLETED
+                                )
+                                showAlert(
+                                    "过渡完成，之后只用指纹和锁屏密码解锁。" +
+                                        "请务必导出加密备份：取消锁屏或换机只能靠备份恢复",
+                                    isBottom = true, durationMs = 6000L
+                                )
+                                enterWithDek(
+                                    dek,
+                                    unlockEvent
+                                        ?: SecurityEventType.UNLOCK_SUCCESS_DEVICE
+                                )
+                            }
+                            else -> {
+                                recordSecurityEvent(
+                                    SecurityEventType.DEVICE_AUTH_BOUND
+                                )
+                                showAlert(
+                                    "保险库已创建，用指纹或锁屏密码解锁。" +
+                                        "请务必导出加密备份：取消锁屏或换机只能靠备份恢复",
+                                    isBottom = true, durationMs = 6000L
+                                )
+                                enterWithDek(
+                                    dek, SecurityEventType.UNLOCK_SUCCESS_DEVICE
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                when (purpose) {
+                    PendingAuthPurpose.UNLOCK -> {
+                        if (DeviceKeyManager.isKeyInvalidated(e)) {
+                            val meta = withContext(Dispatchers.IO) {
+                                db.vaultDao().getVaultMeta()
+                            }
+                            onBoundKeyInvalidated(meta)
+                        } else {
+                            recordSecurityEvent(
+                                SecurityEventType.UNLOCK_FAILED, "method=device"
+                            )
+                            showAlert(
+                                DeviceAuthPolicy.failureMessage(
+                                    DeviceAuthFailureKind.UNKNOWN
+                                ),
+                                isBottom = true
+                            )
+                        }
+                    }
+                    PendingAuthPurpose.LEGACY_V1_UNLOCK -> {
+                        if (BiometricKeyManager.isKeyInvalidated(e)) {
+                            withContext(Dispatchers.IO) {
+                                BiometricKeyManager.deleteKey()
+                            }
+                            recordSecurityEvent(
+                                SecurityEventType.BIOMETRIC_INVALIDATED
+                            )
+                            showAlert(
+                                "指纹信息已变更，请用旧主密码完成一次性过渡",
+                                isBottom = true, durationMs = 4000L
+                            )
+                        } else {
+                            showAlert(
+                                "指纹验证未通过，请用旧主密码完成一次性过渡",
+                                isBottom = true
+                            )
+                        }
+                        openLegacyMasterDialog()
+                    }
+                    PendingAuthPurpose.TRANSITION_WRAP,
+                    PendingAuthPurpose.FRESH_SETUP_WRAP -> {
+                        // 包裹失败：删半成品 v2 密钥，旧包裹/数据原样保留可重试
+                        withContext(Dispatchers.IO) { DeviceKeyManager.deleteKey() }
+                        refreshDeviceAuthState()
+                        showAlert(
+                            if (purpose == PendingAuthPurpose.TRANSITION_WRAP) {
+                                "过渡未完成，旧数据保留完好，点击屏幕可重试"
+                            } else {
+                                "创建保险库失败，点击屏幕可重试"
+                            },
+                            isBottom = true, durationMs = 4500L
+                        )
+                    }
+                    PendingAuthPurpose.REBIND_WRAP -> {
+                        _uiState.update {
+                            it.copy(
+                                deviceAuth = it.deviceAuth.copy(
+                                    bound = false,
+                                    authState = VaultAuthState.BROKEN
+                                )
+                            )
+                        }
+                        showAlert(
+                            "重新绑定失败，请勿锁定应用，在设置中重试绑定",
+                            isBottom = true, durationMs = 5000L
+                        )
+                    }
+                    PendingAuthPurpose.EXPORT_REAUTH -> {
+                        recordSecurityEvent(
+                            SecurityEventType.BACKUP_REAUTH_FAILED, "method=device"
+                        )
+                        if (DeviceKeyManager.isKeyInvalidated(e)) {
+                            _uiState.update {
+                                it.copy(
+                                    deviceAuth = it.deviceAuth.copy(
+                                        bound = false,
+                                        authState = VaultAuthState.BROKEN
+                                    )
+                                )
+                            }
+                            showAlert(
+                                "设备认证绑定已失效，请先在设置中重新绑定再导出",
+                                isBottom = true, durationMs = 5000L
+                            )
+                        } else {
+                            showAlert("验证未通过，无法导出备份", isBottom = true)
+                        }
+                    }
+                }
+            } finally {
+                AesGcmCipher.wipe(dek)
+                if (dekForWrap !== dek) AesGcmCipher.wipe(dekForWrap)
+                _uiState.update {
+                    it.copy(deviceAuth = it.deviceAuth.copy(isProcessing = false))
+                }
+            }
+        }
+    }
+
+    /** CryptoObject 认证失败/取消：旧包裹一律保留，不回退主密码 */
+    fun onDeviceAuthError(errorCode: Int) {
+        val purpose = pendingPurpose ?: return
+        clearPendingAuth()
+        _uiState.update {
+            it.copy(deviceAuth = it.deviceAuth.copy(isProcessing = false))
+        }
+        val kind = DeviceAuthPolicy.mapBiometricErrorCode(errorCode)
+        viewModelScope.launch {
+            when (purpose) {
+                PendingAuthPurpose.LEGACY_V1_UNLOCK -> {
+                    if (kind == DeviceAuthFailureKind.NEGATIVE_BUTTON) {
+                        openLegacyMasterDialog()
+                    } else {
+                        if (kind != DeviceAuthFailureKind.USER_CANCELLED) {
+                            recordSecurityEvent(
+                                SecurityEventType.UNLOCK_FAILED, "method=biometric"
+                            )
+                        }
+                        showAlert(
+                            "指纹验证未完成，可重试或用旧主密码完成一次性过渡",
+                            isBottom = true, durationMs = 4000L
+                        )
+                        openLegacyMasterDialog()
+                    }
+                }
+                PendingAuthPurpose.TRANSITION_WRAP,
+                PendingAuthPurpose.FRESH_SETUP_WRAP -> {
+                    withContext(Dispatchers.IO) { DeviceKeyManager.deleteKey() }
+                    refreshDeviceAuthState()
+                    showAlert(
+                        if (purpose == PendingAuthPurpose.TRANSITION_WRAP) {
+                            "已取消过渡，旧数据保留完好，下次解锁再过渡"
+                        } else {
+                            "已取消创建保险库，点击屏幕可重试"
+                        },
+                        isBottom = true, durationMs = 4500L
+                    )
+                }
+                PendingAuthPurpose.REBIND_WRAP -> {
+                    showAlert(
+                        "已取消重新绑定，请勿锁定应用，在设置中重试绑定",
+                        isBottom = true, durationMs = 5000L
+                    )
+                }
+                PendingAuthPurpose.EXPORT_REAUTH -> {
+                    if (kind != DeviceAuthFailureKind.USER_CANCELLED &&
+                        kind != DeviceAuthFailureKind.NEGATIVE_BUTTON
+                    ) {
+                        recordSecurityEvent(
+                            SecurityEventType.BACKUP_REAUTH_FAILED, "method=device"
+                        )
+                        showAlert("验证未通过，无法导出备份", isBottom = true)
+                    }
+                }
+                PendingAuthPurpose.UNLOCK -> {
+                    if (kind != DeviceAuthFailureKind.USER_CANCELLED &&
+                        kind != DeviceAuthFailureKind.NEGATIVE_BUTTON
+                    ) {
+                        recordSecurityEvent(
+                            SecurityEventType.UNLOCK_FAILED, "method=device"
+                        )
+                    }
+                    showAlert(
+                        DeviceAuthPolicy.failureMessage(kind),
+                        isBottom = true, durationMs = 4000L
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * 旧 key_wrap 过渡第一步 UI 认证通过：以旧无认证 KEK 取得 DEK 后立即
+     * v2 包裹并清除旧路径。已有主密码包裹或已绑定时拒绝，杜绝无认证解封。
+     */
+    fun onLegacyGateAuthenticated() {
         viewModelScope.launch {
             val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-            if (MasterPasswordEngine.isMasterSet(meta)) {
-                showAlert("请使用主密码或已启用的指纹解锁", isBottom = true)
-                openMasterPasswordVerify()
+            val hasKeyWrap = prefsRepo.getKeyWrap() != null
+            val hasEntries = withContext(Dispatchers.IO) {
+                db.vaultDao().hasActiveEntries()
+            }
+            if (authStateOf(meta, hasKeyWrap, hasEntries) !=
+                VaultAuthState.LEGACY_KEYWRAP_TRANSITION
+            ) {
+                showAlert("请点击屏幕验证指纹或锁屏密码解锁", isBottom = true)
+                refreshDeviceAuthState()
                 return@launch
             }
             val wrap = prefsRepo.getKeyWrap()
             if (wrap == null) {
-                showAlert("安全密钥缺失，请使用备份恢复", isBottom = true)
+                showAlert("安全密钥缺失，只能重置后用加密备份恢复", isBottom = true)
+                refreshDeviceAuthState()
                 return@launch
             }
             var dek: ByteArray? = null
@@ -425,222 +886,68 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 dek = withContext(Dispatchers.IO) {
                     KeystoreEnvelopeManager.unwrapDek(wrap.wrappedDek, wrap.wrapIv)
                 }
-                enterWithDek(dek)
+                beginTransitionWrap(dek, SecurityEventType.UNLOCK_SUCCESS_DEVICE)
             } catch (_: Exception) {
-                showAlert("无法解密本地密码库，请使用离线备份恢复", isBottom = true)
+                showAlert("无法解密本地密码库，只能重置后用加密备份恢复", isBottom = true)
             } finally {
                 AesGcmCipher.wipe(dek)
             }
         }
     }
 
-    /**
-     * 启用指纹绑定准备：须已解锁且主密码已设置；生成全新绑定密钥，
-     * 返回待 CryptoObject 授权的加密 Cipher，DEK 副本暂存至认证完成（用后清零）。
-     */
-    suspend fun prepareBiometricEnable(): BiometricEnablePrep {
-        if (!_uiState.value.isAuthPassed) {
-            showAlert("请先解锁后再启用指纹解锁", isBottom = true)
-            return BiometricEnablePrep.Handled
-        }
-        val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-        if (!MasterPasswordEngine.isMasterSet(meta)) {
-            showAlert("请先设置主密码，再启用指纹解锁", isBottom = true)
-            return BiometricEnablePrep.Handled
-        }
-        if (!BiometricAuthHelper.canAuthenticateStrong(getApplication())) {
-            showAlert("设备未录入指纹或指纹不可用，无法启用指纹解锁", isBottom = true)
-            return BiometricEnablePrep.Handled
-        }
-        val dek = vaultRepo.copyActiveDek()
-        if (dek == null) {
-            showAlert("密码库处于锁定状态，请解锁后重试", isBottom = true)
-            return BiometricEnablePrep.Handled
-        }
-        return try {
-            val cipher = withContext(Dispatchers.IO) {
-                BiometricKeyManager.createFreshKey()
-                BiometricKeyManager.newEncryptCipher()
-            }
-            AesGcmCipher.wipe(pendingEnableDek)
-            pendingEnableDek = dek
-            _uiState.update { it.copy(biometric = it.biometric.copy(isProcessing = true)) }
-            BiometricEnablePrep.CryptoReady(cipher)
-        } catch (_: Exception) {
-            AesGcmCipher.wipe(dek)
-            withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
-            // 若此前已有绑定，旧密钥已被覆盖删除，meta 包裹成残留，一并清除防假启用
-            val staleMeta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-            if (bindingStateOf(staleMeta) == BiometricBindingState.STALE_WRAP_WITHOUT_KEY) {
-                clearBiometricBinding()
-            }
-            showAlert("启用指纹解锁失败，请重试", isBottom = true)
-            BiometricEnablePrep.Handled
-        }
-    }
-
-    /** 启用认证成功：以已授权 Cipher 包裹 DEK 存 vault_meta */
-    fun completeBiometricEnable(authorizedCipher: Cipher) {
-        val dek = pendingEnableDek
-        pendingEnableDek = null
-        if (dek == null) {
-            _uiState.update { it.copy(biometric = it.biometric.copy(isProcessing = false)) }
-            return
-        }
-        viewModelScope.launch {
-            try {
-                val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-                    ?: throw IllegalStateException("vault_meta 缺失")
-                val (wrapped, iv) = withContext(Dispatchers.IO) {
-                    BiometricKeyManager.wrapDekWithAuthorizedCipher(
-                        authorizedCipher, dek, meta.dekVersion
-                    )
-                }
-                withContext(Dispatchers.IO) {
-                    db.vaultDao().upsertVaultMeta(
-                        meta.copy(
-                            wrappedDekByDevice = wrapped,
-                            wrappedDekByDeviceIv = iv,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                    )
-                }
-                prefsRepo.setBiometricEnablePromptDismissed(false)
-                _uiState.update {
-                    it.copy(
-                        biometric = it.biometric.copy(
-                            enabled = true,
-                            isProcessing = false,
-                            showEnablePrompt = false
-                        )
-                    )
-                }
-                recordSecurityEvent(SecurityEventType.BIOMETRIC_ENABLED)
-                showAlert("指纹解锁已启用", isBottom = true)
-            } catch (_: Exception) {
-                withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
-                val staleMeta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-                if (bindingStateOf(staleMeta) == BiometricBindingState.STALE_WRAP_WITHOUT_KEY) {
-                    clearBiometricBinding()
-                }
-                _uiState.update { it.copy(biometric = it.biometric.copy(isProcessing = false)) }
-                showAlert("启用指纹解锁失败，请重试", isBottom = true)
-            } finally {
-                AesGcmCipher.wipe(dek)
-            }
-        }
-    }
-
-    /** 启用认证失败/取消：清暂存 DEK 与半成品密钥，不留半绑定状态 */
-    fun onBiometricEnableError(errorCode: Int) {
-        AesGcmCipher.wipe(pendingEnableDek)
-        pendingEnableDek = null
-        _uiState.update {
-            it.copy(biometric = it.biometric.copy(isProcessing = false, showEnablePrompt = false))
-        }
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { BiometricKeyManager.deleteKey() }
-            // 已有旧绑定被 createFreshKey 覆盖时 meta 包裹已无对应密钥，一并清除防假启用
-            val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-            if (bindingStateOf(meta) == BiometricBindingState.STALE_WRAP_WITHOUT_KEY) {
-                clearBiometricBinding()
-            }
-            prefsRepo.setBiometricEnablePromptDismissed(true)
-        }
-        val kind = BiometricUnlockPolicy.mapBiometricErrorCode(errorCode)
+    fun onLegacyGateUnavailable() {
         showAlert(
-            when (kind) {
-                BiometricFailureKind.USER_CANCELLED,
-                BiometricFailureKind.NEGATIVE_BUTTON -> "已取消启用指纹解锁，可在设置中随时启用"
-                else -> "启用指纹解锁失败，可在设置中重试"
-            },
-            isBottom = true
+            BiometricAuthHelper.deviceAuthUnavailableMessage(getApplication()),
+            isBottom = true, durationMs = 4500L
         )
     }
 
-    /** 停用指纹绑定：删 meta 设备包裹 + 删 Keystore 密钥，且不再弹出启用提示 */
-    fun disableBiometric() {
+    fun onLegacyGateError() {
+        showAlert("已取消验证，点击屏幕可重新完成一次性过渡", isBottom = true)
+    }
+
+    /** 打开一次性旧主密码过渡对话框（仅存量过渡期） */
+    fun openLegacyMasterDialog() {
         viewModelScope.launch {
-            clearBiometricBinding()
-            prefsRepo.setBiometricEnablePromptDismissed(true)
-            recordSecurityEvent(SecurityEventType.BIOMETRIC_DISABLED)
-            showAlert("指纹解锁已停用", isBottom = true)
+            val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+            if (!LegacyMasterPasswordEngine.hasLegacyMasterWrap(meta)) {
+                showAlert("请点击屏幕验证指纹或锁屏密码解锁", isBottom = true)
+                refreshDeviceAuthState()
+                return@launch
+            }
+            _uiState.update {
+                it.copy(
+                    legacyTransition = it.legacyTransition.copy(
+                        showDialog = true, errorMessage = null
+                    )
+                )
+            }
         }
     }
 
-    fun dismissBiometricEnablePrompt() {
-        _uiState.update { it.copy(biometric = it.biometric.copy(showEnablePrompt = false)) }
-        viewModelScope.launch { prefsRepo.setBiometricEnablePromptDismissed(true) }
-    }
-
-    fun hideBiometricEnablePromptForAttempt() {
-        _uiState.update { it.copy(biometric = it.biometric.copy(showEnablePrompt = false)) }
-    }
-
-    /** 主密码解锁/设置成功后的一次性启用提示判定 */
-    private suspend fun maybeOfferBiometricEnable() {
-        val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-        val offer = BiometricUnlockPolicy.shouldOfferEnablePrompt(
-            bindingState = bindingStateOf(meta),
-            biometricAvailable = BiometricAuthHelper.canAuthenticateStrong(getApplication()),
-            promptDismissed = prefsRepo.isBiometricEnablePromptDismissed()
-        )
+    fun closeLegacyMasterDialog() {
+        if (_uiState.value.legacyTransition.isProcessing) return
         _uiState.update {
             it.copy(
-                biometric = it.biometric.copy(
-                    enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED,
-                    showEnablePrompt = offer && it.isAuthPassed
+                legacyTransition = it.legacyTransition.copy(
+                    showDialog = false, errorMessage = null
                 )
             )
         }
     }
 
-    fun openMasterPasswordVerify() {
-        _uiState.update {
-            it.copy(
-                masterPassword = it.masterPassword.copy(
-                    dialogMode = if (it.masterPassword.isSet) {
-                        MasterPasswordDialogMode.VERIFY
-                    } else {
-                        MasterPasswordDialogMode.SETUP
-                    },
-                    errorMessage = null
-                )
-            )
-        }
-    }
-
-    fun openChangeMasterPassword() {
-        _uiState.update {
-            it.copy(
-                masterPassword = it.masterPassword.copy(
-                    dialogMode = MasterPasswordDialogMode.CHANGE,
-                    errorMessage = null
-                )
-            )
-        }
-    }
-
-    fun closeMasterPasswordDialog() {
-        if (_uiState.value.masterPassword.isProcessing) return
-        _uiState.update {
-            it.copy(
-                masterPassword = it.masterPassword.copy(
-                    dialogMode = MasterPasswordDialogMode.NONE,
-                    errorMessage = null
-                )
-            )
-        }
-    }
-
-    /** 主密码验证解锁（根验证）：错密码统一拒绝，不区分原因 */
-    fun submitMasterPasswordVerify(password: CharArray) {
-        if (_uiState.value.masterPassword.isProcessing) {
+    /** 一次性旧主密码验证：解封 DEK 后立即过渡到指纹/锁屏绑定 */
+    fun submitLegacyMasterPassword(password: CharArray) {
+        if (_uiState.value.legacyTransition.isProcessing) {
             AesGcmCipher.wipe(password)
             return
         }
         _uiState.update {
-            it.copy(masterPassword = it.masterPassword.copy(isProcessing = true, errorMessage = null))
+            it.copy(
+                legacyTransition = it.legacyTransition.copy(
+                    isProcessing = true, errorMessage = null
+                )
+            )
         }
         viewModelScope.launch {
             var dek: ByteArray? = null
@@ -650,18 +957,19 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     null
                 } else {
                     withContext(Dispatchers.Default) {
-                        MasterPasswordEngine.unwrapDekWithMasterPassword(password, meta)
+                        LegacyMasterPasswordEngine
+                            .unwrapDekWithLegacyMasterPassword(password, meta)
                     }
                 }
                 if (dek == null) {
                     recordSecurityEvent(
-                        SecurityEventType.UNLOCK_FAILED, "method=master"
+                        SecurityEventType.UNLOCK_FAILED, "method=legacy_master"
                     )
                     _uiState.update {
                         it.copy(
-                            masterPassword = it.masterPassword.copy(
+                            legacyTransition = it.legacyTransition.copy(
                                 isProcessing = false,
-                                errorMessage = "主密码不正确"
+                                errorMessage = "旧主密码不正确"
                             )
                         )
                     }
@@ -669,16 +977,13 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 }
                 _uiState.update {
                     it.copy(
-                        masterPassword = it.masterPassword.copy(
-                            isProcessing = false,
-                            dialogMode = MasterPasswordDialogMode.NONE
+                        legacyTransition = it.legacyTransition.copy(
+                            showDialog = false, isProcessing = false,
+                            errorMessage = null
                         )
                     )
                 }
-                if (enterWithDek(dek, SecurityEventType.UNLOCK_SUCCESS_MASTER)) {
-                    cleanupLegacyWrapIfMasterReady()
-                    maybeOfferBiometricEnable()
-                }
+                beginTransitionWrap(dek, SecurityEventType.UNLOCK_SUCCESS_MASTER)
             } finally {
                 AesGcmCipher.wipe(password)
                 AesGcmCipher.wipe(dek)
@@ -687,160 +992,114 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 首次设置主密码：DEK 只能来自 bootstrap 认证后的暂存（pendingDekForSetup）
-     * 或已解锁会话的活动 DEK；绝不无认证解封旧 key_wrap（阶段3 消除的后门）。
+     * 设置中重新绑定：仅已解锁且绑定不健康时（过渡紧急进入/绑定损坏）。
+     * 健康绑定不重建密钥，避免旧包裹失效；绑定不可停用——停用即无人能解锁。
      */
-    private var pendingDekForSetup: ByteArray? = null
+    suspend fun prepareRebindDeviceAuth(): DeviceAuthPrep {
+        if (pendingCipher != null) return resumePendingDeviceAuth()
+        if (!_uiState.value.isAuthPassed) {
+            showAlert("请先解锁后再绑定指纹和锁屏密码", isBottom = true)
+            return DeviceAuthPrep.Handled
+        }
+        if (_uiState.value.deviceAuth.bound) {
+            showAlert("已绑定指纹和锁屏密码，无需重新绑定", isBottom = true)
+            return DeviceAuthPrep.Handled
+        }
+        if (!BiometricAuthHelper.canAuthenticateDeviceCrypto(getApplication())) {
+            showAlert(
+                BiometricAuthHelper.deviceAuthUnavailableMessage(getApplication()),
+                isBottom = true, durationMs = 4500L
+            )
+            return DeviceAuthPrep.Handled
+        }
+        val dek = vaultRepo.copyActiveDek()
+        if (dek == null) {
+            showAlert("密码库处于锁定状态，请解锁后重试", isBottom = true)
+            return DeviceAuthPrep.Handled
+        }
+        return try {
+            val cipher = withContext(Dispatchers.IO) {
+                DeviceKeyManager.createFreshKey()
+                DeviceKeyManager.newEncryptCipher()
+            }
+            AesGcmCipher.wipe(pendingDekForWrap)
+            pendingDekForWrap = dek
+            _uiState.update {
+                it.copy(deviceAuth = it.deviceAuth.copy(isProcessing = true))
+            }
+            setPendingCrypto(
+                PendingAuthPurpose.REBIND_WRAP, cipher,
+                allowDeviceCredential = true,
+                title = "重新绑定指纹和锁屏密码",
+                subtitle = "验证指纹或锁屏密码绑定本机"
+            )
+        } catch (_: Exception) {
+            AesGcmCipher.wipe(dek)
+            showAlert("重新绑定失败，请勿锁定应用并重试", isBottom = true)
+            DeviceAuthPrep.Handled
+        }
+    }
 
-    fun submitMasterPasswordSetup(password: CharArray) {
-        if (_uiState.value.masterPassword.isProcessing) {
-            AesGcmCipher.wipe(password)
-            return
-        }
+    fun requestResetVaultConfirm() {
         _uiState.update {
-            it.copy(masterPassword = it.masterPassword.copy(isProcessing = true, errorMessage = null))
+            it.copy(deviceAuth = it.deviceAuth.copy(showResetConfirm = true))
         }
+    }
+
+    fun dismissResetVaultConfirm() {
+        _uiState.update {
+            it.copy(deviceAuth = it.deviceAuth.copy(showResetConfirm = false))
+        }
+    }
+
+    /**
+     * 绑定损坏且无旧路径时重置保险库：删除本机旧数据与全部包裹/密钥，
+     * 之后重新创建绑定并用加密备份恢复。仅 BROKEN 状态可执行。
+     */
+    fun resetVaultForBackupRecovery() {
         viewModelScope.launch {
-            var dek: ByteArray? = null
-            try {
-                // DEK 来源仅限 bootstrap 暂存或已解锁会话；无认证绝不解封旧 key_wrap
-                dek = pendingDekForSetup ?: vaultRepo.copyActiveDek()
-                if (dek == null) {
-                    _uiState.update {
-                        it.copy(
-                            masterPassword = it.masterPassword.copy(
-                                isProcessing = false,
-                                dialogMode = MasterPasswordDialogMode.NONE,
-                                errorMessage = null
-                            )
-                        )
-                    }
-                    showAlert("请先验证指纹或锁屏密码，再设置主密码", isBottom = true)
-                    return@launch
-                }
+            val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
+            val hasKeyWrap = prefsRepo.getKeyWrap() != null
+            val hasEntries = withContext(Dispatchers.IO) {
+                db.vaultDao().hasActiveEntries()
+            }
+            val state = authStateOf(meta, hasKeyWrap, hasEntries)
+            // 密钥失效型损坏在状态判定上仍是 DEVICE_BOUND，以界面标记为准
+            val uiBroken = _uiState.value.deviceAuth.authState == VaultAuthState.BROKEN
+            if (!DeviceAuthPolicy.resetAllowed(state) && !uiBroken) {
+                showAlert("当前绑定正常，无需重置保险库", isBottom = true)
+                dismissResetVaultConfirm()
+                refreshDeviceAuthState()
+                return@launch
+            }
+            if (LegacyMasterPasswordEngine.hasLegacyMasterWrap(meta) || hasKeyWrap) {
+                showAlert("仍有旧路径可过渡，无需重置保险库", isBottom = true)
+                dismissResetVaultConfirm()
+                refreshDeviceAuthState()
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                db.vaultDao().replaceAllData(emptyList(), emptyList())
                 val now = System.currentTimeMillis()
-                val base = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-                    ?: VaultMetaEntity(createdAt = now, updatedAt = now)
-                // 阶段3：设备包裹只来自指纹绑定启用流程，首次设置时为空，
-                // 不再把旧无认证 KEK 的包裹副本写进 wrappedDekByDevice
-                val updated = withContext(Dispatchers.Default) {
-                    MasterPasswordEngine.wrapDekWithMasterPassword(password, dek, base)
-                }.copy(
-                    wrappedDekByDevice = null,
-                    wrappedDekByDeviceIv = null
+                db.vaultDao().upsertVaultMeta(
+                    VaultMetaEntity(createdAt = now, updatedAt = now)
                 )
-                withContext(Dispatchers.IO) { db.vaultDao().upsertVaultMeta(updated) }
-                val wasPending = pendingDekForSetup != null
-                if (wasPending) {
-                    // dek 即 pending 数组本身，进入后再清零（enterWithDek 内部复制）
-                    pendingDekForSetup = null
-                }
-                _uiState.update {
-                    it.copy(
-                        masterPassword = it.masterPassword.copy(
-                            isSet = true,
-                            isProcessing = false,
-                            dialogMode = MasterPasswordDialogMode.NONE
-                        )
-                    )
-                }
-                // vault_meta 就绪：立即清除旧 key_wrap 并删除旧 KEK，不留回滚
-                cleanupLegacyWrapIfMasterReady()
-                // 阶段9：记录强度评估结果与更新时间（不记录密码本身）
-                val strengthName = MasterPasswordEngine.evaluateStrength(password).name
-                prefsRepo.updateSettings {
-                    it.copy(
-                        masterStrengthName = strengthName,
-                        masterPasswordUpdatedAt = now
-                    )
-                }
-                recordSecurityEvent(SecurityEventType.MASTER_PASSWORD_SET)
-                showAlert("主密码已设置", isBottom = true)
-                if (wasPending && !_uiState.value.isAuthPassed) {
-                    if (enterWithDek(dek)) maybeOfferBiometricEnable()
-                } else if (_uiState.value.isAuthPassed) {
-                    maybeOfferBiometricEnable()
-                }
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        masterPassword = it.masterPassword.copy(
-                            isProcessing = false,
-                            errorMessage = "设置失败，请重试"
-                        )
-                    )
-                }
-            } finally {
-                AesGcmCipher.wipe(password)
-                // 失败时 pending 暂存保留待重试，不清零；成功/副本则清零
-                if (dek !== pendingDekForSetup) AesGcmCipher.wipe(dek)
+                DeviceKeyManager.deleteKey()
+                BiometricKeyManager.deleteKey()
+                KeystoreEnvelopeManager.deleteLegacyKey()
             }
+            prefsRepo.clearKeyWrap()
+            prefsRepo.clearLegacyMasterPrefs()
+            dismissResetVaultConfirm()
+            refreshDeviceAuthState()
+            showAlert(
+                "已重置保险库，请验证指纹或锁屏密码创建后，从加密备份恢复",
+                isBottom = true, durationMs = 6000L
+            )
         }
     }
 
-    /** 修改主密码：旧密码验证通过后以新 Salt 重新包裹同一 DEK；DEK 不变，指纹绑定包裹原样保留 */
-    fun submitChangeMasterPassword(oldPassword: CharArray, newPassword: CharArray) {
-        if (_uiState.value.masterPassword.isProcessing) {
-            AesGcmCipher.wipe(oldPassword)
-            AesGcmCipher.wipe(newPassword)
-            return
-        }
-        _uiState.update {
-            it.copy(masterPassword = it.masterPassword.copy(isProcessing = true, errorMessage = null))
-        }
-        viewModelScope.launch {
-            var dek: ByteArray? = null
-            try {
-                val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-                dek = if (meta == null) {
-                    null
-                } else {
-                    withContext(Dispatchers.Default) {
-                        MasterPasswordEngine.unwrapDekWithMasterPassword(oldPassword, meta)
-                    }
-                }
-                if (dek == null || meta == null) {
-                    _uiState.update {
-                        it.copy(
-                            masterPassword = it.masterPassword.copy(
-                                isProcessing = false,
-                                errorMessage = "原主密码不正确"
-                            )
-                        )
-                    }
-                    return@launch
-                }
-                val updated = withContext(Dispatchers.Default) {
-                    MasterPasswordEngine.wrapDekWithMasterPassword(newPassword, dek, meta)
-                }
-                withContext(Dispatchers.IO) { db.vaultDao().upsertVaultMeta(updated) }
-                _uiState.update {
-                    it.copy(
-                        masterPassword = it.masterPassword.copy(
-                            isProcessing = false,
-                            dialogMode = MasterPasswordDialogMode.NONE
-                        )
-                    )
-                }
-                val strengthName =
-                    MasterPasswordEngine.evaluateStrength(newPassword).name
-                prefsRepo.updateSettings {
-                    it.copy(
-                        masterStrengthName = strengthName,
-                        masterPasswordUpdatedAt = System.currentTimeMillis()
-                    )
-                }
-                recordSecurityEvent(SecurityEventType.MASTER_PASSWORD_CHANGED)
-                showAlert("主密码已修改", isBottom = true)
-            } finally {
-                AesGcmCipher.wipe(oldPassword)
-                AesGcmCipher.wipe(newPassword)
-                AesGcmCipher.wipe(dek)
-            }
-        }
-    }
-
-    /** 进入保险库；返回是否真正进入（迁移校验失败/待设置主密码时为 false） */
+    /** 进入保险库；返回是否真正进入（迁移校验失败时为 false）。调用方须已完成认证 */
     private suspend fun enterWithDek(
         dek: ByteArray,
         unlockEvent: SecurityEventType? = null
@@ -853,22 +1112,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             showAlert("数据迁移校验未通过，已保留旧库备份，请勿卸载并联系处理", isBottom = true)
             return false
         }
-        // 未设置主密码时，先强制设置（根验证落地），设置完成再进入
         val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-        if (!MasterPasswordEngine.isMasterSet(meta) && !_uiState.value.isAuthPassed) {
-            AesGcmCipher.wipe(pendingDekForSetup)
-            pendingDekForSetup = dek.copyOf()
-            _uiState.update {
-                it.copy(
-                    masterPassword = it.masterPassword.copy(
-                        isSet = false,
-                        dialogMode = MasterPasswordDialogMode.SETUP,
-                        errorMessage = null
-                    )
-                )
-            }
-            return false
-        }
         val notes = vaultRepo.unlockWithDek(dek)
         if (unlockEvent != null) recordSecurityEvent(unlockEvent)
         val newDrawer = _uiState.value.isEditorOpen && _uiState.value.editingNoteId == null
@@ -878,14 +1122,14 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAutoLocked = false,
                 notes = notes,
                 categories = vaultRepo.categories.value,
-                biometric = it.biometric.copy(
-                    enabled = bindingStateOf(meta) == BiometricBindingState.ENABLED
+                deviceAuth = it.deviceAuth.copy(
+                    bound = DeviceKeyManager.isV2Wrap(meta?.wrappedDekByDevice) &&
+                        DeviceKeyManager.keyExists()
                 ),
                 vaultCreatedAt = meta?.createdAt ?: it.vaultCreatedAt
             )
         }
         autoLock.onUnlocked(newDrawer)
-        InstalledAppCatalog.preloadAfterUnlock(viewModelScope, getApplication())
         return true
     }
 
@@ -898,12 +1142,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         if (isAutoLocked && _uiState.value.isAuthPassed) {
             recordSecurityEvent(SecurityEventType.AUTO_LOCKED)
         }
-        pendingReauthWrappedDek = null
-        AesGcmCipher.wipe(pendingDekForSetup)
-        pendingDekForSetup = null
-        AesGcmCipher.wipe(pendingEnableDek)
-        pendingEnableDek = null
-        pendingBiometricWrappedDek = null
+        clearPendingAuth()
         pendingExportContent = null
         autoLock.onLockedCleanup()
         viewModelScope.launch { vaultRepo.lockAndWipeMemory() }
@@ -912,27 +1151,19 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 isAuthPassed = false,
                 isAutoLocked = isAutoLocked,
                 notes = emptyList(),
-                associations = emptyList(),
                 securityEvents = emptyList(),
                 categories = emptyList(),
                 visiblePasswordIds = emptySet(),
                 isEditorOpen = false,
                 editingNoteId = null,
-                editorUris = emptyList(),
                 editorDraft = null,
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null,
                 deleteConfirmNoteId = null,
                 showAboutDialog = false,
-                showAutofillGuideDialog = false,
                 cryptoDialog = CryptoDialogState(),
-                masterPassword = it.masterPassword.copy(
-                    dialogMode = MasterPasswordDialogMode.NONE,
-                    isProcessing = false,
-                    errorMessage = null
-                ),
-                biometric = it.biometric.copy(showEnablePrompt = false, isProcessing = false)
+                legacyTransition = LegacyTransitionState(),
+                deviceAuth = it.deviceAuth.copy(
+                    isProcessing = false, showResetConfirm = false
+                )
             )
         }
     }
@@ -957,11 +1188,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 activeTab = tab,
                 isEditorOpen = false,
                 editingNoteId = null,
-                editorUris = emptyList(),
                 editorDraft = null,
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null
             )
         }
         autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
@@ -1026,10 +1253,8 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openEditor(noteId: Long? = null) {
-        InstalledAppCatalog.refreshIncrementalAsync(viewModelScope, getApplication())
         val notesSnapshot = _uiState.value.notes
         val targetNote = noteId?.let { id -> notesSnapshot.find { it.id == id } }
-        val initialUris = targetNote?.uris.orEmpty()
         val categoryColorMap = linkedMapOf<String, String>()
         notesSnapshot.forEach { n ->
             if (!categoryColorMap.containsKey(n.category)) {
@@ -1058,11 +1283,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 isEditorOpen = true,
                 editingNoteId = noteId,
-                editorUris = initialUris,
                 editorDraft = initialDraft,
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null
             )
         }
         autoLock.onSceneChanged(_uiState.value.isAuthPassed, noteId == null)
@@ -1093,52 +1314,12 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 isEditorOpen = false,
                 editingNoteId = null,
-                editorUris = emptyList(),
                 editorDraft = null,
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null
             )
         }
         autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
     }
 
-    fun openAutofillBindingDialog(accentHex: String) {
-        _uiState.update {
-            it.copy(
-                showAutofillBindingDialog = true,
-                autofillBindingAccentHex = accentHex,
-                autofillBindingDraftUris = it.editorUris
-            )
-        }
-    }
-
-    fun updateAutofillBindingDraftUris(uris: List<String>) {
-        _uiState.update {
-            if (!it.showAutofillBindingDialog) it else it.copy(autofillBindingDraftUris = uris.distinct())
-        }
-    }
-
-    fun closeAutofillBindingDialog() {
-        _uiState.update {
-            it.copy(
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null
-            )
-        }
-    }
-
-    fun updateEditorUris(uris: List<String>) {
-        _uiState.update {
-            it.copy(
-                editorUris = uris.distinct(),
-                showAutofillBindingDialog = false,
-                autofillBindingAccentHex = null,
-                autofillBindingDraftUris = null
-            )
-        }
-    }
 
     fun saveNote(note: PassNoteDto) {
         viewModelScope.launch {
@@ -1152,11 +1333,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 it.copy(
                     isEditorOpen = false,
                     editingNoteId = null,
-                    editorUris = emptyList(),
                     editorDraft = null,
-                    showAutofillBindingDialog = false,
-                    autofillBindingAccentHex = null,
-                    autofillBindingDraftUris = null
                 )
             }
             autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
@@ -1194,50 +1371,6 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // ---- 阶段7：自动填充关联管理 ----
-
-    fun addAssociation(entryId: Long, rawInput: String, forceType: Int?) {
-        viewModelScope.launch {
-            val error = runCatching {
-                vaultRepo.addAssociation(entryId, rawInput, forceType)
-            }.getOrElse { "关联保存失败，请重试" }
-            showAlert(error ?: "已添加关联", isBottom = true)
-        }
-    }
-
-    fun updateAssociation(
-        uriId: Long,
-        entryId: Long,
-        rawInput: String,
-        forceType: Int?
-    ) {
-        viewModelScope.launch {
-            val error = runCatching {
-                vaultRepo.updateAssociation(uriId, entryId, rawInput, forceType)
-            }.getOrElse { "关联保存失败，请重试" }
-            showAlert(error ?: "关联已更新", isBottom = true)
-        }
-    }
-
-    fun removeAssociation(uriId: Long) {
-        viewModelScope.launch {
-            runCatching { vaultRepo.removeAssociation(uriId) }
-                .onSuccess { showAlert("已解除关联", isBottom = true) }
-                .onFailure { showAlert("解除失败，请重试", isBottom = true) }
-        }
-    }
-
-    fun clearAutoLearnedAssociations() {
-        viewModelScope.launch {
-            val count = runCatching {
-                vaultRepo.clearAutoLearnedAssociations()
-            }.getOrDefault(0)
-            showAlert(
-                if (count > 0) "已解除 $count 条自动记忆关联" else "没有自动记忆关联",
-                isBottom = true
-            )
-        }
-    }
 
     /** 阶段5/6：保存扩展资产/动态密钥（payload 整包加密落盘，见 VaultCryptoMapper） */
     fun saveAsset(asset: PassNoteDto) {
@@ -1266,11 +1399,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     deleteConfirmNoteId = null,
                     isEditorOpen = false,
                     editingNoteId = null,
-                    editorUris = emptyList(),
                     editorDraft = null,
-                    showAutofillBindingDialog = false,
-                    autofillBindingAccentHex = null,
-                    autofillBindingDraftUris = null
                 )
             }
             autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
@@ -1353,12 +1482,9 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // ---- 阶段8：导出前重新验证（主密码或指纹）----
+    // ---- 导出前重新验证（指纹 / 锁屏密码 CryptoObject）----
 
-    private var pendingReauthWrappedDek: String? = null
-    private var pendingReauthDekVersion: Int = 1
-
-    /** 打开导出流程：必须先重新验证主密码或指纹，再设置独立备份密码 */
+    /** 打开导出流程：必须先经指纹/锁屏重新验证，再设置独立备份密码 */
     fun openExportReauth() {
         if (!_uiState.value.isAuthPassed) {
             showAlert("请先解锁后再导出备份", isBottom = true)
@@ -1373,135 +1499,58 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** 导出前主密码重新验证：解封 DEK 成功即通过（DEK 立即清零，不进入新会话） */
-    fun verifyMasterPasswordForExport(password: String) {
-        if (_uiState.value.cryptoDialog.isProcessing) return
-        _uiState.update {
-            it.copy(
-                cryptoDialog = it.cryptoDialog.copy(
-                    isProcessing = true, reauthError = null
-                )
-            )
-        }
-        viewModelScope.launch {
-            val pwdChars = password.toCharArray()
-            var dek: ByteArray? = null
-            try {
-                val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
-                dek = if (meta == null) {
-                    null
-                } else {
-                    withContext(Dispatchers.Default) {
-                        MasterPasswordEngine.unwrapDekWithMasterPassword(pwdChars, meta)
-                    }
-                }
-                if (dek == null) {
-                    recordSecurityEvent(
-                        SecurityEventType.BACKUP_REAUTH_FAILED, "method=master"
-                    )
-                    _uiState.update {
-                        it.copy(
-                            cryptoDialog = it.cryptoDialog.copy(
-                                isProcessing = false,
-                                reauthError = "主密码不正确，无法导出"
-                            )
-                        )
-                    }
-                    return@launch
-                }
-                _uiState.update {
-                    it.copy(
-                        cryptoDialog = CryptoDialogState(
-                            isOpen = true, mode = CryptoDialogMode.EXPORT
-                        )
-                    )
-                }
-            } finally {
-                AesGcmCipher.wipe(pwdChars)
-                AesGcmCipher.wipe(dek)
-            }
-        }
-    }
-
-    /** 导出前指纹重新验证准备：须已启用指纹绑定，走 CryptoObject 解封校验 */
-    suspend fun prepareBiometricReauth(): BiometricReauthPrep {
+    /** 导出前设备认证准备：v2 CryptoObject 解封校验（DEK 用后清零，不进新会话） */
+    suspend fun prepareDeviceReauth(): DeviceAuthPrep {
+        if (pendingCipher != null) return resumePendingDeviceAuth()
         val meta = withContext(Dispatchers.IO) { db.vaultDao().getVaultMeta() }
         val wrapped = meta?.wrappedDekByDevice
         val iv = meta?.wrappedDekByDeviceIv
         if (meta == null || wrapped == null || iv == null ||
-            bindingStateOf(meta) != BiometricBindingState.ENABLED
+            !DeviceKeyManager.isV2Wrap(wrapped) || !DeviceKeyManager.keyExists()
         ) {
-            showAlert("尚未启用指纹解锁，请用主密码重新验证", isBottom = true)
-            return BiometricReauthPrep.Handled
+            showAlert(
+                "尚未绑定指纹和锁屏密码，请先在设置中重新绑定再导出",
+                isBottom = true, durationMs = 4500L
+            )
+            return DeviceAuthPrep.Handled
         }
-        if (!BiometricAuthHelper.canAuthenticateStrong(getApplication())) {
-            showAlert("指纹不可用，请用主密码重新验证", isBottom = true)
-            return BiometricReauthPrep.Handled
+        if (!BiometricAuthHelper.canAuthenticateDeviceCrypto(getApplication())) {
+            showAlert(
+                BiometricAuthHelper.deviceAuthUnavailableMessage(getApplication()),
+                isBottom = true, durationMs = 4500L
+            )
+            return DeviceAuthPrep.Handled
         }
         return try {
             val cipher = withContext(Dispatchers.IO) {
-                BiometricKeyManager.newDecryptCipher(iv)
+                DeviceKeyManager.newDecryptCipher(iv)
             }
-            pendingReauthWrappedDek = wrapped
-            pendingReauthDekVersion = meta.dekVersion
-            BiometricReauthPrep.CryptoReady(cipher)
+            pendingWrappedDek = wrapped
+            pendingDekVersion = meta.dekVersion
+            setPendingCrypto(
+                PendingAuthPurpose.EXPORT_REAUTH, cipher,
+                allowDeviceCredential = true,
+                title = "导出前重新验证",
+                subtitle = "验证指纹或锁屏密码以导出加密备份"
+            )
         } catch (e: Exception) {
-            if (BiometricKeyManager.isKeyInvalidated(e)) {
+            if (DeviceKeyManager.isKeyInvalidated(e)) {
                 recordSecurityEvent(SecurityEventType.BIOMETRIC_INVALIDATED)
-                clearBiometricBinding()
-                showAlert("指纹绑定已失效，请用主密码重新验证", isBottom = true)
-            } else {
-                showAlert("指纹验证不可用，请用主密码重新验证", isBottom = true)
-            }
-            BiometricReauthPrep.Handled
-        }
-    }
-
-    /** 指纹重新验证成功：解封校验通过（DEK 立即清零），进入设置备份密码 */
-    fun completeBiometricReauth(authorizedCipher: Cipher) {
-        val wrapped = pendingReauthWrappedDek
-        val dekVersion = pendingReauthDekVersion
-        pendingReauthWrappedDek = null
-        if (wrapped == null) {
-            showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
-            return
-        }
-        viewModelScope.launch {
-            var dek: ByteArray? = null
-            try {
-                dek = withContext(Dispatchers.IO) {
-                    BiometricKeyManager.unwrapDekWithAuthorizedCipher(
-                        authorizedCipher, wrapped, dekVersion
-                    )
-                }
                 _uiState.update {
                     it.copy(
-                        cryptoDialog = CryptoDialogState(
-                            isOpen = true, mode = CryptoDialogMode.EXPORT
+                        deviceAuth = it.deviceAuth.copy(
+                            bound = false, authState = VaultAuthState.BROKEN
                         )
                     )
                 }
-            } catch (_: Exception) {
-                recordSecurityEvent(
-                    SecurityEventType.BACKUP_REAUTH_FAILED, "method=biometric"
+                showAlert(
+                    "设备认证绑定已失效，请先在设置中重新绑定再导出",
+                    isBottom = true, durationMs = 5000L
                 )
-                showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
-            } finally {
-                AesGcmCipher.wipe(dek)
+            } else {
+                showAlert("验证不可用，无法导出备份", isBottom = true)
             }
-        }
-    }
-
-    fun onBiometricReauthError(errorCode: Int) {
-        pendingReauthWrappedDek = null
-        val kind = BiometricUnlockPolicy.mapBiometricErrorCode(errorCode)
-        if (kind != BiometricFailureKind.USER_CANCELLED &&
-            kind != BiometricFailureKind.NEGATIVE_BUTTON
-        ) {
-            recordSecurityEvent(
-                SecurityEventType.BACKUP_REAUTH_FAILED, "method=biometric"
-            )
-            showAlert("指纹验证未通过，请用主密码重新验证", isBottom = true)
+            DeviceAuthPrep.Handled
         }
     }
 
@@ -1714,7 +1763,6 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowAboutDialog(show: Boolean) = _uiState.update { it.copy(showAboutDialog = show) }
 
-    fun setShowAutofillGuideDialog(show: Boolean) = _uiState.update { it.copy(showAutofillGuideDialog = show) }
 
     fun copySensitive(
         context: Context,

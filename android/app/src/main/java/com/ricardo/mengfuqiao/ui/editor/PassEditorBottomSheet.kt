@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +71,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -79,6 +83,7 @@ import com.ricardo.mengfuqiao.data.vault.VibrantColors
 import com.ricardo.mengfuqiao.ui.components.ColorPaletteGrid
 import com.ricardo.mengfuqiao.ui.components.LaClaveInputBox
 import com.ricardo.mengfuqiao.ui.components.jellyClickable
+import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 import com.ricardo.mengfuqiao.ui.state.EditorDraft
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.state.PasswordGenerator
@@ -145,6 +150,9 @@ fun PassEditorDrawer(
     var selectedColorHex by remember { mutableStateOf(categoryColorMap["银行"] ?: fallbackColor) }
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    // 编辑器内密码默认遮蔽，点眼睛经指纹/锁屏验证后才明文显示
+    var passwordVisible by remember { mutableStateOf(false) }
+    val sensitiveGate = rememberSensitiveGate()
     var extra by remember { mutableStateOf("") }
     var iconBase64 by remember { mutableStateOf<String?>(null) }
     var tagsInput by remember { mutableStateOf("") }
@@ -194,6 +202,7 @@ fun PassEditorDrawer(
     // 仅在 isOpen == true 且切换目标条目时同步表单，优先恢复 editorDraft 以保证锁屏重解锁零丢失
     LaunchedEffect(isOpen, editingNote?.id) {
         if (isOpen) {
+            passwordVisible = false
             val draft = editorDraft
             if (draft != null) {
                 cachedEditingId = draft.editingNoteId
@@ -223,6 +232,8 @@ fun PassEditorDrawer(
                 isFavorite = editingNote?.isFavorite ?: false
             }
             catMenuExpanded = false
+        } else {
+            passwordVisible = false
         }
     }
     val activeCatName = if (isCustomCategory) customCategoryName.trim() else selectedCategory
@@ -747,39 +758,81 @@ fun PassEditorDrawer(
                                 placeholder = "自定义/随机",
                                 isDark = isDark,
                                 minHeight = 44.dp,
-                                trailingReservedPadding = 68.dp,
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingReservedPadding = 112.dp,
                                 trailingContent = {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
                                             .align(Alignment.CenterEnd)
-                                            .padding(4.dp)
-                                            .height(36.dp)
-                                            .shadow(4.dp, RoundedCornerShape(10.dp), ambientColor = activeAccent, spotColor = activeAccent)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(activeAccent)
-                                            .jellyClickable {
-                                                val generated = PasswordGenerator.generate(
-                                                    PasswordGenerator.Options(
-                                                        length = genLength,
-                                                        upper = genUpper,
-                                                        lower = genLower,
-                                                        digits = genDigits,
-                                                        symbols = genSymbols,
-                                                        excludeAmbiguous = genExcludeAmbiguous
-                                                    )
-                                                )
-                                                password = generated
-                                                syncDraft(nextPassword = generated)
-                                            }
-                                            .padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
+                                            .padding(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "随机",
-                                            fontSize = dimens.textSm,
-                                            fontWeight = LaClaveBoldWeight,
-                                            color = onAccentColor(isDark)
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .jellyClickable {
+                                                    if (passwordVisible) {
+                                                        // 隐藏不需要验证
+                                                        passwordVisible = false
+                                                    } else {
+                                                        sensitiveGate("查看密码") {
+                                                            passwordVisible = true
+                                                        }
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (passwordVisible) {
+                                                    Icons.Rounded.VisibilityOff
+                                                } else {
+                                                    Icons.Rounded.Visibility
+                                                },
+                                                contentDescription = if (passwordVisible) {
+                                                    "隐藏密码"
+                                                } else {
+                                                    "显示密码"
+                                                },
+                                                tint = mutedColor,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .height(36.dp)
+                                                .shadow(4.dp, RoundedCornerShape(10.dp), ambientColor = activeAccent, spotColor = activeAccent)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(activeAccent)
+                                                .jellyClickable {
+                                                    val generated = PasswordGenerator.generate(
+                                                        PasswordGenerator.Options(
+                                                            length = genLength,
+                                                            upper = genUpper,
+                                                            lower = genLower,
+                                                            digits = genDigits,
+                                                            symbols = genSymbols,
+                                                            excludeAmbiguous = genExcludeAmbiguous
+                                                        )
+                                                    )
+                                                    password = generated
+                                                    syncDraft(nextPassword = generated)
+                                                }
+                                                .padding(horizontal = 16.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "随机",
+                                                fontSize = dimens.textSm,
+                                                fontWeight = LaClaveBoldWeight,
+                                                color = onAccentColor(isDark)
+                                            )
+                                        }
                                     }
                                 }
                             )

@@ -48,7 +48,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -285,11 +286,84 @@ fun PassEditorDrawer(
         }
 
         val drawerShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-        val inputBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-        val pmBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFF4F4F4)
-        val cancelBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF4F4F4)
-        val dividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
-        val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+        // 磨砂玻璃配方与底部液态玻璃导航栏一致（半透明渐变底 + 顶部高光
+        // 渐变描边 + 柔和投影）；编辑器为全屏面板，透明度更克制保可读。
+        val panelBrush = if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF3D3D3D).copy(alpha = 0.94f),
+                    Color(0xFF2F2F2F).copy(alpha = 0.92f),
+                    Color(0xFF262626).copy(alpha = 0.95f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.94f),
+                    Color(0xFFF7F7F8).copy(alpha = 0.92f),
+                    Color(0xFFF1F1F1).copy(alpha = 0.94f)
+                )
+            )
+        }
+        // 面板内中性玻璃（分类框/取消/收藏/未选芯片）
+        val neutralGlassBrush = if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.14f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.90f),
+                    Color(0xFFEDEDED).copy(alpha = 0.90f)
+                )
+            )
+        }
+        // 分类浮层压在表单上，比面板更实
+        val popupGlassBrush = if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF383838).copy(alpha = 0.97f),
+                    Color(0xFF2A2A2A).copy(alpha = 0.97f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.97f),
+                    Color(0xFFF4F4F4).copy(alpha = 0.97f)
+                )
+            )
+        }
+        val edgeBrush = Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color.White.copy(alpha = 0.38f),
+                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.04f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color(0xFF0D0D0D).copy(alpha = 0.06f),
+                    Color(0xFF0D0D0D).copy(alpha = 0.10f)
+                )
+            }
+        )
+        val highlightBrush = Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
+                Color.Transparent
+            )
+        )
+        val dividerColor = if (isDark) {
+            Color.White.copy(alpha = 0.09f)
+        } else {
+            Color(0xFF0D0D0D).copy(alpha = 0.07f)
+        }
         val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
         val primaryText = if (isDark) MaterialTheme.colorScheme.onSurface else Color.Black
         val showDrawerContent = isOpen || isGestureDragging || (isProgrammaticTransition && offsetY.value > collapsedOffsetPx + 4f)
@@ -302,13 +376,20 @@ fun PassEditorDrawer(
             cos(fadeProgress * (Math.PI / 2.0)).toFloat().coerceIn(0f, 1f)
         }
 
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, offsetY.value.roundToInt()) },
-            shape = drawerShape,
-            color = inputBg,
-            shadowElevation = if (isOpen) 20.dp else 8.dp
+                .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .shadow(
+                    elevation = if (isOpen) 20.dp else 8.dp,
+                    shape = drawerShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f)
+                )
+                .clip(drawerShape)
+                .background(panelBrush)
+                .border(width = 1.dp, brush = edgeBrush, shape = drawerShape)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -399,14 +480,20 @@ fun PassEditorDrawer(
                             modifier = Modifier
                                 .size(width = 50.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF5D5D5D).copy(alpha = 0.8f))
+                                .background(
+                                    (if (isDark) Color.White else Color(0xFF5D5D5D))
+                                        .copy(alpha = 0.55f)
+                                )
                         )
                         Spacer(modifier = Modifier.height(5.dp))
                         Box(
                             modifier = Modifier
                                 .size(width = 35.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF5D5D5D).copy(alpha = 0.5f))
+                                .background(
+                                    (if (isDark) Color.White else Color(0xFF5D5D5D))
+                                        .copy(alpha = 0.35f)
+                                )
                         )
                     }
 
@@ -443,7 +530,26 @@ fun PassEditorDrawer(
                                         Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(delBg)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            lerp(delBg, Color.White, 0.35f),
+                                                            delBg
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    width = 1.dp,
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(
+                                                                alpha = if (isDark) 0.30f else 0.75f
+                                                            ),
+                                                            delFg.copy(alpha = 0.25f)
+                                                        )
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp)
+                                                )
                                                 .jellyClickable { cachedEditingId?.let(onRequestDelete) }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -598,8 +704,8 @@ fun PassEditorDrawer(
                                                 .height(syncedFieldHeightDp)
                                                 .onGloballyPositioned { catBoxWidthPx = it.size.width }
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(pmBg)
-                                                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                                                .background(neutralGlassBrush)
+                                                .border(1.dp, edgeBrush, RoundedCornerShape(14.dp))
                                                 .clickable(
                                                     interactionSource = remember { MutableInteractionSource() },
                                                     indication = null
@@ -630,7 +736,7 @@ fun PassEditorDrawer(
                                             val shadowPadBottom = 22.dp
                                             val popupOffsetX = with(density) { (-shadowPadX).roundToPx() }
                                             val popupOffsetY = with(density) { (syncedFieldHeightDp + 8.dp - shadowPadTop).roundToPx() }
-                                            val dropDividerColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+                                            val dropDividerColor = dividerColor
                                             Popup(
                                                 alignment = Alignment.TopStart,
                                                 offset = IntOffset(popupOffsetX, popupOffsetY),
@@ -646,19 +752,27 @@ fun PassEditorDrawer(
                                                             bottom = shadowPadBottom
                                                         )
                                                     ) {
-                                                        Surface(
+                                                        Box(
                                                             modifier = Modifier
                                                                 .width(popupWidthDp)
                                                                 .heightIn(max = 200.dp)
                                                                 .shadow(
                                                                     elevation = 16.dp,
-                                                                    shape = RoundedCornerShape(14.dp),
-                                                                    ambientColor = Color.Black.copy(alpha = 0.30f),
-                                                                    spotColor = Color.Black.copy(alpha = 0.30f)
-                                                                ),
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            color = pmBg,
-                                                            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+                                                                    shape = RoundedCornerShape(16.dp),
+                                                                    clip = false,
+                                                                    ambientColor = Color.Black.copy(
+                                                                        alpha = if (isDark) 0.50f else 0.18f
+                                                                    ),
+                                                                    spotColor = Color.Black.copy(
+                                                                        alpha = if (isDark) 0.50f else 0.18f
+                                                                    )
+                                                                )
+                                                                .clip(RoundedCornerShape(16.dp))
+                                                                .background(popupGlassBrush)
+                                                                .border(
+                                                                    1.dp, edgeBrush,
+                                                                    RoundedCornerShape(16.dp)
+                                                                )
                                                         ) {
                                                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                                                 existingCats.forEach { cat ->
@@ -813,7 +927,25 @@ fun PassEditorDrawer(
                                                 .height(36.dp)
                                                 .shadow(4.dp, RoundedCornerShape(10.dp), ambientColor = activeAccent, spotColor = activeAccent)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(activeAccent)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            lerp(activeAccent, Color.White, 0.18f),
+                                                            activeAccent,
+                                                            lerp(activeAccent, Color.Black, 0.07f)
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.45f),
+                                                            Color.White.copy(alpha = 0.08f)
+                                                        )
+                                                    ),
+                                                    RoundedCornerShape(10.dp)
+                                                )
                                                 .jellyClickable {
                                                     val generated = PasswordGenerator.generate(
                                                         PasswordGenerator.Options(
@@ -908,8 +1040,19 @@ fun PassEditorDrawer(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(
-                                                    if (checked) activeAccent else cancelBg
+                                                    if (checked) {
+                                                        Brush.verticalGradient(
+                                                            colors = listOf(
+                                                                lerp(activeAccent, Color.White, 0.18f),
+                                                                activeAccent,
+                                                                lerp(activeAccent, Color.Black, 0.07f)
+                                                            )
+                                                        )
+                                                    } else {
+                                                        neutralGlassBrush
+                                                    }
                                                 )
+                                                .border(1.dp, edgeBrush, RoundedCornerShape(14.dp))
                                                 .clickable { onToggle(!checked) }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
@@ -966,7 +1109,8 @@ fun PassEditorDrawer(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(cancelBg)
+                                        .background(neutralGlassBrush)
+                                        .border(1.dp, edgeBrush, RoundedCornerShape(14.dp))
                                         .clickable {
                                             isFavorite = !isFavorite
                                             syncDraft(nextIsFavorite = isFavorite)
@@ -1028,24 +1172,66 @@ fun PassEditorDrawer(
                         val btnModifier = if (fontMode == "large") Modifier.weight(1f).height(56.dp) else Modifier.weight(1f)
                         Box(
                             modifier = btnModifier
+                                .shadow(
+                                    elevation = 7.dp,
+                                    shape = RoundedCornerShape(16.dp),
+                                    clip = false,
+                                    ambientColor = Color.Black.copy(
+                                        alpha = if (isDark) 0.40f else 0.10f
+                                    ),
+                                    spotColor = Color.Black.copy(
+                                        alpha = if (isDark) 0.40f else 0.10f
+                                    )
+                                )
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(cancelBg)
-                                .jellyClickable(onClick = onDismiss)
-                                .then(if (fontMode != "large") Modifier.padding(vertical = 15.dp) else Modifier),
+                                .background(neutralGlassBrush)
+                                .border(1.dp, edgeBrush, RoundedCornerShape(16.dp))
+                                .jellyClickable(onClick = onDismiss),
                             contentAlignment = Alignment.Center
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(highlightBrush)
+                            )
                             Text(
                                 text = "取消",
                                 fontSize = dimens.textLg,
                                 fontWeight = LaClaveBoldWeight,
-                                color = primaryText
+                                color = primaryText,
+                                modifier = if (fontMode != "large") {
+                                    Modifier.padding(vertical = 15.dp)
+                                } else {
+                                    Modifier
+                                }
                             )
                         }
                         Box(
                             modifier = btnModifier
                                 .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = activeAccent, spotColor = activeAccent)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(activeAccent)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            lerp(activeAccent, Color.White, 0.18f),
+                                            activeAccent,
+                                            lerp(activeAccent, Color.Black, 0.07f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.45f),
+                                            Color.White.copy(alpha = 0.08f)
+                                        )
+                                    ),
+                                    RoundedCornerShape(16.dp)
+                                )
                                 .jellyClickable {
                                     val finalCat = if (isCustomCategory) customCategoryName.trim() else selectedCategory
                                     if (title.isBlank() || finalCat.isBlank() || (account.isBlank() && password.isBlank())) {
@@ -1070,15 +1256,27 @@ fun PassEditorDrawer(
                                         groupId = editingNote?.groupId
                                     )
                                     onSave(note)
-                                }
-                                .then(if (fontMode != "large") Modifier.padding(vertical = 15.dp) else Modifier),
+                                },
                             contentAlignment = Alignment.Center
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(highlightBrush)
+                            )
                             Text(
                                 text = "确认保存",
                                 fontSize = dimens.textLg,
                                 fontWeight = LaClaveBoldWeight,
-                                color = onAccentColor(isDark)
+                                color = onAccentColor(isDark),
+                                modifier = if (fontMode != "large") {
+                                    Modifier.padding(vertical = 15.dp)
+                                } else {
+                                    Modifier
+                                }
                             )
                         }
                     }

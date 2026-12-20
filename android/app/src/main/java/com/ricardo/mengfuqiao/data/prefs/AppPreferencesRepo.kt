@@ -24,19 +24,11 @@ data class AppSettings(
     val fontSizeMode: String = "standard",
     val allowPasswordCopy: Boolean = false,
     val allowScreenshot: Boolean = false,
-    val autofillSavePromptEnabled: Boolean = true,
-    val autofillAutoLearnEnabled: Boolean = true,
-    val autofillInlineEnabled: Boolean = true,
-    val autofillOnlyBoundEnabled: Boolean = false,
-    val autofillCompatBrowserSaveEnabled: Boolean = false,
     /** 阶段4 第一页排序方式（VaultSortMode 枚举名，非敏感偏好） */
     val passwordSortMode: String = "NAME",
-    // ---- 阶段8/9：备份新鲜度 / 主密码强度记录 / 自动锁定与剪贴板时长 ----
+    // ---- 备份新鲜度 / 自动锁定与剪贴板时长 ----
     /** 最近一次成功导出加密备份的时间（0 = 从未导出；仅手动备份，无自动云备份） */
     val lastBackupAt: Long = 0L,
-    /** 设置/修改主密码时评估的强度名；未记录为 null（安全中心如实显示） */
-    val masterStrengthName: String? = null,
-    val masterPasswordUpdatedAt: Long = 0L,
     /** 前台无操作自动锁定秒数（切后台固定 8 秒，见 AutoLockCoordinator） */
     val autoLockSeconds: Int = 40,
     /** 复制敏感内容后剪贴板自动清除秒数 */
@@ -55,11 +47,6 @@ class AppPreferencesRepo(context: Context) {
         val FONT_SIZE_MODE = stringPreferencesKey("font_size_mode")
         val ALLOW_PWD_COPY = booleanPreferencesKey("allow_pwd_copy")
         val ALLOW_SCREENSHOT = booleanPreferencesKey("allow_screenshot")
-        val AUTOFILL_SAVE_PROMPT = booleanPreferencesKey("autofill_save_prompt")
-        val AUTOFILL_AUTO_LEARN = booleanPreferencesKey("autofill_auto_learn")
-        val AUTOFILL_INLINE = booleanPreferencesKey("autofill_inline")
-        val AUTOFILL_ONLY_BOUND = booleanPreferencesKey("autofill_only_bound")
-        val AUTOFILL_COMPAT_BROWSER_SAVE = booleanPreferencesKey("autofill_compat_browser_save")
         val PASSWORD_SORT_MODE = stringPreferencesKey("password_sort_mode")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val MASTER_STRENGTH = stringPreferencesKey("master_strength_name")
@@ -83,16 +70,8 @@ class AppPreferencesRepo(context: Context) {
         fontSizeMode = prefs[Keys.FONT_SIZE_MODE] ?: "standard",
         allowPasswordCopy = prefs[Keys.ALLOW_PWD_COPY] ?: false,
         allowScreenshot = prefs[Keys.ALLOW_SCREENSHOT] ?: false,
-        autofillSavePromptEnabled = prefs[Keys.AUTOFILL_SAVE_PROMPT] ?: true,
-        autofillAutoLearnEnabled = prefs[Keys.AUTOFILL_AUTO_LEARN] ?: true,
-        autofillInlineEnabled = prefs[Keys.AUTOFILL_INLINE] ?: true,
-        autofillOnlyBoundEnabled = prefs[Keys.AUTOFILL_ONLY_BOUND] ?: false,
-        autofillCompatBrowserSaveEnabled =
-            prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] ?: false,
         passwordSortMode = prefs[Keys.PASSWORD_SORT_MODE] ?: "NAME",
         lastBackupAt = prefs[Keys.LAST_BACKUP_AT] ?: 0L,
-        masterStrengthName = prefs[Keys.MASTER_STRENGTH],
-        masterPasswordUpdatedAt = prefs[Keys.MASTER_UPDATED_AT] ?: 0L,
         autoLockSeconds = (prefs[Keys.AUTO_LOCK_SECONDS] ?: 40).coerceIn(15, 1800),
         clipboardClearSeconds =
             (prefs[Keys.CLIPBOARD_CLEAR_SECONDS] ?: 60).coerceIn(10, 1800)
@@ -115,9 +94,8 @@ class AppPreferencesRepo(context: Context) {
     }
 
     /**
-     * 旧无认证 key_wrap：仅迁移与主密码未设置时的 bootstrap 可读。
-     * vault_meta 主密码包裹就绪后必须 clearKeyWrap()，不保留回滚副本
-     * （保留即保留无认证解封 DEK 的通道）。
+     * 旧无认证 key_wrap：仅迁移与存量过渡时可读。v2 设备包裹就绪后必须
+     * clearKeyWrap()，不保留回滚副本（保留即保留无认证解封 DEK 的通道）。
      */
     suspend fun getKeyWrap(): KeyWrapInfoDto? =
         dataStore.data.first()[Keys.KEY_WRAP_JSON]?.let { raw ->
@@ -132,12 +110,16 @@ class AppPreferencesRepo(context: Context) {
         dataStore.edit { it.remove(Keys.KEY_WRAP_JSON) }
     }
 
-    /** 用户是否已拒绝过解锁后的指纹启用一次性提示（设置页开关不受此影响） */
-    suspend fun isBiometricEnablePromptDismissed(): Boolean =
-        dataStore.data.first()[Keys.BIOMETRIC_ENABLE_PROMPT_DISMISSED] ?: false
-
-    suspend fun setBiometricEnablePromptDismissed(dismissed: Boolean) {
-        dataStore.edit { it[Keys.BIOMETRIC_ENABLE_PROMPT_DISMISSED] = dismissed }
+    /**
+     * 清除旧主密码时代的偏好残留（强度记录/更新时间/指纹启用提示标记）。
+     * 过渡完成、v2 解锁成功或重置后调用；不涉及任何密钥材料。
+     */
+    suspend fun clearLegacyMasterPrefs() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.MASTER_STRENGTH)
+            prefs.remove(Keys.MASTER_UPDATED_AT)
+            prefs.remove(Keys.BIOMETRIC_ENABLE_PROMPT_DISMISSED)
+        }
     }
 
     suspend fun importLegacyPrefs(snapshot: LegacyPrefsSnapshot) {
@@ -156,20 +138,8 @@ class AppPreferencesRepo(context: Context) {
             prefs[Keys.FONT_SIZE_MODE] = updated.fontSizeMode
             prefs[Keys.ALLOW_PWD_COPY] = updated.allowPasswordCopy
             prefs[Keys.ALLOW_SCREENSHOT] = updated.allowScreenshot
-            prefs[Keys.AUTOFILL_SAVE_PROMPT] = updated.autofillSavePromptEnabled
-            prefs[Keys.AUTOFILL_AUTO_LEARN] = updated.autofillAutoLearnEnabled
-            prefs[Keys.AUTOFILL_INLINE] = updated.autofillInlineEnabled
-            prefs[Keys.AUTOFILL_ONLY_BOUND] = updated.autofillOnlyBoundEnabled
-            prefs[Keys.AUTOFILL_COMPAT_BROWSER_SAVE] =
-                updated.autofillCompatBrowserSaveEnabled
             prefs[Keys.PASSWORD_SORT_MODE] = updated.passwordSortMode
             prefs[Keys.LAST_BACKUP_AT] = updated.lastBackupAt
-            if (updated.masterStrengthName == null) {
-                prefs.remove(Keys.MASTER_STRENGTH)
-            } else {
-                prefs[Keys.MASTER_STRENGTH] = updated.masterStrengthName
-            }
-            prefs[Keys.MASTER_UPDATED_AT] = updated.masterPasswordUpdatedAt
             prefs[Keys.AUTO_LOCK_SECONDS] = updated.autoLockSeconds.coerceIn(15, 1800)
             prefs[Keys.CLIPBOARD_CLEAR_SECONDS] =
                 updated.clipboardClearSeconds.coerceIn(10, 1800)

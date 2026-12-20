@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -50,6 +52,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +81,7 @@ import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
  * 密码页（阶段4 完整功能）：搜索 / 收藏 / 最近使用 / 分类 / 标签 / 排序 /
  * 多账号切换 / 详情显示隐藏与复制（60 秒自动清除）/ 编辑删除 / 空状态。
  * 卡片只显示图标 + 标题，不显示账号密码；点击卡片才在详情里显示。
+ * 同标题（trim 后相同）的多条在过滤后合并为一张堆叠卡，点开先列账号再进详情。
  * 搜索与筛选均在解锁态内存中对已解密列表运算，明文不落盘。
  */
 private enum class ListSheet { NONE, CATEGORY, TAG, SORT, MANAGE_CATEGORY }
@@ -109,6 +113,8 @@ fun PasswordListScreen(
     // 查看/复制明文密码的二次验证门控（指纹或锁屏密码）
     val sensitiveGate = rememberSensitiveGate()
     var detailNoteId by remember { mutableStateOf<Long?>(null) }
+    // 当前展开的堆叠卡分组键（同标题合并）；null 表示未展开
+    var stackKey by remember { mutableStateOf<String?>(null) }
     var showBrandPicker by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<VaultFilter>(VaultFilter.All) }
@@ -117,7 +123,14 @@ fun PasswordListScreen(
     val visibleNotes = remember(notes, query, filter, sortMode) {
         VaultListLogic.visibleNotes(notes, query, filter, sortMode)
     }
-    val groupSizes = remember(notes) { VaultListLogic.groupSizes(notes) }
+    // 分组在搜索/筛选/排序之后进行：堆叠成员即当前可见的同名条目，
+    // 堆叠在网格中的位置由其首个成员在排序结果中的位置决定。
+    val stacks = remember(visibleNotes) { groupNoteStacks(visibleNotes) }
+    val openStack = stackKey?.let { key -> stacks.firstOrNull { it.key == key } }
+    // 展开期间成员全部离开当前筛选（如收藏页取消收藏）时自动收起，避免残留状态
+    LaunchedEffect(stackKey, openStack) {
+        if (stackKey != null && openStack == null) stackKey = null
+    }
     val allTags = remember(notes) { VaultListLogic.allTags(notes) }
     val categoryNames = remember(notes, categories) {
         (categories.map { it.name } + notes.map { it.category }).distinct()
@@ -259,80 +272,29 @@ fun PasswordListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(visibleNotes, key = { it.id }) { note ->
-                        val accountCount =
-                            groupSizes[VaultListLogic.groupKey(note)] ?: 1
-                        Card(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { detailNoteId = note.id }
-                                .border(
-                                    0.75.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                    RoundedCornerShape(20.dp)
-                                ),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                        ) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(top = 18.dp, bottom = 14.dp, start = 8.dp, end = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    BrandIconView(
-                                        title = note.title,
-                                        fallbackColorHex = note.color,
-                                        iconBase64 = note.iconBase64,
-                                        iconId = note.iconId
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        text = note.title,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = when {
-                                            accountCount > 1 -> "$accountCount 个账号"
-                                            note.tags.isNotEmpty() ->
-                                                note.tags.joinToString(" · ") { "#$it" }
-                                            else -> note.category
-                                        },
-                                        fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                    items(stacks, key = { it.key }) { stack ->
+                        NoteStackCard(
+                            stack = stack,
+                            onClick = {
+                                if (stack.members.size > 1) {
+                                    stackKey = stack.key
+                                } else {
+                                    detailNoteId = stack.representative.id
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onToggleFavorite(note) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (note.isFavorite) Icons.Rounded.Star
-                                        else Icons.Rounded.StarBorder,
-                                        contentDescription =
-                                            if (note.isFavorite) "取消收藏" else "收藏",
-                                        tint = if (note.isFavorite) Color(0xFFFF9500)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            },
+                            onStarClick = {
+                                if (stack.members.size > 1) {
+                                    // 堆叠星标代表整组：任一已收藏则点击取消全部，
+                                    // 全部未收藏则点击收藏全部（只动状态不一致的成员）
+                                    val target = !stack.members.any { it.isFavorite }
+                                    stack.members
+                                        .filter { it.isFavorite != target }
+                                        .forEach(onToggleFavorite)
+                                } else {
+                                    onToggleFavorite(stack.representative)
                                 }
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -344,6 +306,19 @@ fun PasswordListScreen(
         ) {
             Icon(Icons.Rounded.Add, contentDescription = "添加密码")
         }
+    }
+
+    // ---- 堆叠展开：该项目下全部（当前筛选内）账号，点选进原有详情 ----
+    openStack?.let { stack ->
+        AccountStackSheet(
+            stack = stack,
+            onDismiss = { stackKey = null },
+            onSelect = { member ->
+                stackKey = null
+                detailNoteId = member.id
+            },
+            onToggleFavorite = onToggleFavorite
+        )
     }
 
     // ---- 详情（多账号切换 / 收藏 / 标签 / 显示隐藏 / 复制 / 编辑 / 删除）----
@@ -1075,5 +1050,329 @@ private fun PasswordHistorySection(
             color = MaterialTheme.colorScheme.error,
             fontSize = 13.sp
         )
+    }
+}
+
+/**
+ * 同名堆叠分组：标题 trim 后相同的条目视为同一项目的多账号。
+ * 空标题不合并（各成一组），避免无名条目被误堆到一起。
+ */
+private data class NoteStack(
+    val key: String,
+    val members: List<PassNoteDto>
+) {
+    /** 代表条目：排序后首个成员，决定堆叠卡的图标与位置 */
+    val representative: PassNoteDto get() = members.first()
+    val isStacked: Boolean get() = members.size > 1
+}
+
+private fun stackKeyOf(note: PassNoteDto): String {
+    val title = note.title.trim()
+    return if (title.isEmpty()) "u:${note.id}" else "t:$title"
+}
+
+/**
+ * 在已过滤、已排序的可见列表上分组：groupBy 保留首现顺序，
+ * 故堆叠位置跟随排序结果，成员顺序即排序后的顺序。
+ */
+private fun groupNoteStacks(visibleNotes: List<PassNoteDto>): List<NoteStack> =
+    visibleNotes.groupBy { stackKeyOf(it) }
+        .map { (key, members) -> NoteStack(key, members) }
+
+/** 堆叠卡后方露出的一层错位边框（仅顶部露出，左右内缩保持与单卡居中对齐） */
+@Composable
+private fun StackLayer(modifier: Modifier, containerAlpha: Float) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = containerAlpha)
+            )
+            .border(
+                0.75.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                RoundedCornerShape(20.dp)
+            )
+    )
+}
+
+/**
+ * 网格卡片：单条与原样式一致；多条同名时主卡上方错位露出
+ * 1 层（2 个账号）或 2 层（3 个及以上）边框形成堆叠感，
+ * 标题下「N 个账号」改为 primaryContainer 胶囊角标强化提示。
+ * 主卡下移的 10dp 由内容顶部内边距等量回收，堆叠卡与单卡等高、图标同高。
+ */
+@Composable
+private fun NoteStackCard(
+    stack: NoteStack,
+    onClick: () -> Unit,
+    onStarClick: () -> Unit
+) {
+    val note = stack.representative
+    val stacked = stack.isStacked
+    // 堆叠星标：组内任一已收藏即点亮（点击统一切换整组，见调用处）
+    val anyFavorite = stack.members.any { it.isFavorite }
+    val displayTitle = if (stacked) note.title.trim() else note.title
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (stacked) {
+            if (stack.members.size > 2) {
+                StackLayer(
+                    modifier = Modifier.matchParentSize()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    containerAlpha = 0.45f
+                )
+            }
+            StackLayer(
+                modifier = Modifier.matchParentSize()
+                    .padding(start = 7.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                containerAlpha = 0.7f
+            )
+        }
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = if (stacked) 10.dp else 0.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable { onClick() }
+                .border(
+                    0.75.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    RoundedCornerShape(20.dp)
+                ),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(
+                            top = if (stacked) 8.dp else 18.dp,
+                            bottom = 14.dp, start = 8.dp, end = 8.dp
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BrandIconView(
+                        title = displayTitle,
+                        fallbackColorHex = note.color,
+                        iconBase64 = note.iconBase64,
+                        iconId = note.iconId
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = displayTitle,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    // 固定副标题区高度，胶囊角标与普通副标题的卡片等高
+                    Box(
+                        modifier = Modifier.height(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (stacked) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${stack.members.size} 个账号",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = when {
+                                    note.tags.isNotEmpty() ->
+                                        note.tags.joinToString(" · ") { "#$it" }
+                                    else -> note.category
+                                },
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .clickable { onStarClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (anyFavorite) Icons.Rounded.Star
+                        else Icons.Rounded.StarBorder,
+                        contentDescription = when {
+                            stacked && anyFavorite -> "取消收藏全部账号"
+                            stacked -> "收藏全部账号"
+                            anyFavorite -> "取消收藏"
+                            else -> "收藏"
+                        },
+                        tint = if (anyFavorite) Color(0xFFFF9500)
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 堆叠展开列表：列出该项目在当前搜索/筛选下的全部账号（仅账号名，
+ * 不显示密码），点选进入原有详情（查看/复制/编辑与敏感验证不变）；
+ * 每行星标单独切换该账号收藏。
+ */
+@Composable
+private fun AccountStackSheet(
+    stack: NoteStack,
+    onDismiss: () -> Unit,
+    onSelect: (PassNoteDto) -> Unit,
+    onToggleFavorite: (PassNoteDto) -> Unit
+) {
+    val representative = stack.representative
+    TopSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrandIconView(
+                    title = representative.title.trim(),
+                    fallbackColorHex = representative.color,
+                    size = 44.dp,
+                    iconBase64 = representative.iconBase64,
+                    iconId = representative.iconId
+                )
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        representative.title.trim(),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "${stack.members.size} 个账号 · 点选账号查看详情",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        RoundedCornerShape(18.dp)
+                    )
+            ) {
+                stack.members.forEachIndexed { index, member ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                                .copy(alpha = 0.55f),
+                            modifier = Modifier.padding(start = 64.dp)
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { onSelect(member) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        BrandIconView(
+                            title = member.title.trim(),
+                            fallbackColorHex = member.color,
+                            size = 38.dp,
+                            iconBase64 = member.iconBase64,
+                            iconId = member.iconId
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                member.account.ifBlank { "账号 ${member.id}" },
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                (listOf(member.category) +
+                                    member.tags.map { "#$it" })
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { onToggleFavorite(member) },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                if (member.isFavorite) Icons.Rounded.Star
+                                else Icons.Rounded.StarBorder,
+                                contentDescription =
+                                    if (member.isFavorite) "取消收藏" else "收藏",
+                                tint = if (member.isFavorite) Color(0xFFFF9500)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = 0.55f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    "查看或复制密码仍需指纹或锁屏验证",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }

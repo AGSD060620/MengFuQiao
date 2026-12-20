@@ -190,7 +190,7 @@ fun LaClaveRootScreen(
                                         sortMode = VaultSortMode.fromName(
                                             state.settings.passwordSortMode
                                         ),
-                                        onTogglePasswordVisibility = viewModel::togglePasswordVisibility,
+                                        onSetPasswordVisible = viewModel::setPasswordVisible,
                                         onEditNote = { id -> viewModel.openEditor(id) },
                                         onAddWithBrand = { brand ->
                                             if (brand == null) viewModel.openEditor(null)

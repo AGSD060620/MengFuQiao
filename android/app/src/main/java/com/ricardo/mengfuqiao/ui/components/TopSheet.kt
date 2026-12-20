@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +37,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.ricardo.mengfuqiao.ui.theme.GlassLevel
+import com.ricardo.mengfuqiao.ui.theme.LaClaveDesign
+import com.ricardo.mengfuqiao.ui.theme.LaClaveGlass
+import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * 从顶部滑入的面板：锚定屏幕上方，下边两角圆角，
- * 点击遮罩或上滑拖拽关闭。
+ * 从顶部滑入的面板：锚定屏幕上方，下边两角圆角（[LaClaveDesign.radiusSheet]），
+ * 点击遮罩或上滑拖拽关闭。底面为 Elevated 液态玻璃（与底部导航栏同质感、
+ * 不透明度更高压住遮罩后的正文），内侧高光线贴自由的底边。
  */
 @Composable
 fun TopSheet(
@@ -54,6 +59,7 @@ fun TopSheet(
     val scope = rememberCoroutineScope()
     val dragOffsetY = remember { Animatable(0f) }
     val density = LocalDensity.current
+    val isDark = LocalIsDarkTheme.current
 
     fun dismissAnimated() {
         visible = false
@@ -77,7 +83,7 @@ fun TopSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.4f))
+                        .background(Color.Black.copy(alpha = LaClaveGlass.scrimAlphaSheet))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -90,10 +96,19 @@ fun TopSheet(
                 exit = slideOutVertically(tween(240)) { -it } + fadeOut(tween(180)),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
-                Surface(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                        .liquidGlass(
+                            isDark,
+                            RoundedCornerShape(
+                                bottomStart = LaClaveDesign.radiusSheet,
+                                bottomEnd = LaClaveDesign.radiusSheet
+                            ),
+                            GlassLevel.Elevated,
+                            highlightEdge = GlassHighlightEdge.Bottom
+                        )
                         .pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onVerticalDrag = { _, dragAmount ->
@@ -112,30 +127,27 @@ fun TopSheet(
                                     scope.launch { dragOffsetY.animateTo(0f, tween(200)) }
                                 }
                             )
-                        },
-                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 12.dp
+                        }
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, bottom = 8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(top = 12.dp, bottom = 8.dp)
+                    CompositionLocalProvider(
+                        LocalContentColor provides
+                            LaClaveGlass.tokens(isDark, GlassLevel.Elevated).contentColor
                     ) {
                         content()
-                        // 底部拖拽把手
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(top = 4.dp, bottom = 8.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    RoundedCornerShape(2.dp)
-                                )
-                                .padding(horizontal = 24.dp, vertical = 2.dp)
-                        )
                     }
+                    // 底部拖拽把手
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 4.dp, bottom = 8.dp)
+                            .background(
+                                LaClaveGlass.tokens(isDark).mutedContentColor.copy(alpha = 0.4f),
+                                RoundedCornerShape(2.dp)
+                            )
+                            .padding(horizontal = 24.dp, vertical = 2.dp)
+                    )
                 }
             }
         }

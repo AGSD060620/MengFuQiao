@@ -214,7 +214,8 @@ object BrandIcons {
             val terms = listOf(b.name) + b.aliases
             for (term in terms) {
                 val needle = term.lowercase()
-                if (needle.isNotEmpty() && t.contains(needle) && needle.length > bestLen) {
+                if (needle.isNotEmpty() && (needle.length >= 2 || t == needle) &&
+                    t.contains(needle) && needle.length > bestLen) {
                     best = b
                     bestLen = needle.length
                 }

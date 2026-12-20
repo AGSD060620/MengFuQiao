@@ -2,11 +2,17 @@ package com.ricardo.mengfuqiao.ui.auth
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +27,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
@@ -34,11 +42,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +72,7 @@ internal val FaceIdIcon: ImageVector by lazy {
         viewportWidth = 24f,
         viewportHeight = 24f
     ).apply {
-        val stroke = SolidColor(Color.White)
+        val stroke = SolidColor(Color.Black)
         path(
             fill = null,
             stroke = stroke,
@@ -86,8 +96,8 @@ internal val FaceIdIcon: ImageVector by lazy {
 }
 
 /**
- * 梦浮桥验证页：按用户展示图重做。
- * 深色为图示效果（纯黑底白线），浅色反色（白底黑线），跟随主题。
+ * 梦浮桥验证页：按用户展示图重做，精修光晕、圆形锁角标与底部安全胶囊。
+ * 深色为纯黑底白线，浅色反色（白底黑线），跟随主题。
  * 功能不变：指纹图标与九宫格圆点都触发指纹+锁屏密码系统弹窗。
  */
 @Composable
@@ -120,6 +130,29 @@ fun AuthSplashScreen(
     val background = if (isDark) Color.Black else Color.White
     val primary = if (isDark) Color.White else Color.Black
     val secondary = if (isDark) Color(0xFF9A9AA3) else Color(0xFF6B6B73)
+    val surfacePill = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    val pillBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+    // 低调呼吸光晕（引导轻触验证）
+    val pulseTransition = rememberInfiniteTransition(label = "bio_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bio_pulse_scale"
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = if (isDark) 0.10f else 0.07f,
+        targetValue = if (isDark) 0.03f else 0.02f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bio_pulse_alpha"
+    )
 
     ExemptLargeOnlyFontScale {
         Box(
@@ -172,11 +205,12 @@ fun AuthSplashScreen(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
                             tint = secondary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "密码密钥管理器",
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
+                            letterSpacing = 1.sp,
                             color = secondary
                         )
                     }
@@ -199,91 +233,126 @@ fun AuthSplashScreen(
                     }
                     Text(
                         text = promptLabel,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
                         color = primary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(52.dp))
+                    Spacer(modifier = Modifier.height(44.dp))
 
-                    // 指纹图标（右下带小锁），点击触发系统验证弹窗
+                    // 指纹/面容图标 + 呼吸光晕 + 圆形小锁角标，点击触发系统验证弹窗
                     Box(
                         modifier = Modifier
-                            .size(84.dp)
+                            .size(116.dp)
                             .jellyClickable(enabled = !disableTrigger) { onTriggerBiometric() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (hardwareType == BiometricHardwareType.FACE) {
-                                FaceIdIcon
-                            } else {
-                                Icons.Rounded.Fingerprint
-                            },
-                            contentDescription = if (hardwareType == BiometricHardwareType.FACE) {
-                                "面容识别验证"
-                            } else {
-                                "指纹识别验证"
-                            },
-                            tint = primary,
-                            modifier = Modifier.size(76.dp)
-                        )
+                        if (!disableTrigger && authState != VaultAuthState.BROKEN) {
+                            Box(
+                                modifier = Modifier
+                                    .size(108.dp)
+                                    .graphicsLayer {
+                                        scaleX = pulseScale
+                                        scaleY = pulseScale
+                                    }
+                                    .clip(CircleShape)
+                                    .background(primary.copy(alpha = pulseAlpha))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, pillBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (hardwareType == BiometricHardwareType.FACE) {
+                                    FaceIdIcon
+                                } else {
+                                    Icons.Rounded.Fingerprint
+                                },
+                                contentDescription = if (hardwareType == BiometricHardwareType.FACE) {
+                                    "面容识别验证"
+                                } else {
+                                    "指纹识别验证"
+                                },
+                                tint = primary,
+                                modifier = Modifier.size(64.dp)
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .offset(x = (-6).dp, y = (-4).dp)
-                                .size(26.dp)
-                                .background(background),
+                                .offset(x = (-10).dp, y = (-10).dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(background)
+                                .border(1.dp, pillBorder, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
                                 tint = primary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(30.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Text(
                         text = when (hardwareType) {
                             BiometricHardwareType.FACE -> "看向手机完成验证"
                             BiometricHardwareType.NONE -> "使用锁屏密码验证"
                             else -> "轻触指纹传感器"
                         },
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         color = secondary
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
 
                     // 九宫格圆点：锁屏密码入口（同一系统弹窗内可选锁屏密码）
-                    NineDotsIcon(
-                        color = primary.copy(alpha = 0.85f),
+                    Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .jellyClickable(enabled = !disableTrigger) { onOpenLockScreenKeypad() }
-                    )
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .jellyClickable(enabled = !disableTrigger) { onOpenLockScreenKeypad() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NineDotsIcon(
+                            color = primary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
 
                     // 次选入口仅在对应状态出现：过渡期旧主密码 / 绑定损坏时重置恢复
                     if (authState == VaultAuthState.LEGACY_MASTER_TRANSITION) {
-                        Spacer(modifier = Modifier.height(26.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
                         Text(
                             text = "输入旧主密码（一次性过渡）",
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             color = secondary,
-                            modifier = Modifier.jellyClickable(enabled = !disableTrigger) {
-                                onUseLegacyMaster()
-                            }
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .jellyClickable(enabled = !disableTrigger) {
+                                    onUseLegacyMaster()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                     if (authState == VaultAuthState.BROKEN) {
-                        Spacer(modifier = Modifier.height(26.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
                         Text(
                             text = "重置保险库并用备份恢复",
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             color = secondary,
-                            modifier = Modifier.jellyClickable(enabled = !disableTrigger) {
-                                onResetVault()
-                            }
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .jellyClickable(enabled = !disableTrigger) {
+                                    onResetVault()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
 
@@ -292,17 +361,22 @@ fun AuthSplashScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(bottom = 36.dp)
+                        modifier = Modifier
+                            .padding(bottom = 32.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(surfacePill)
+                            .border(0.5.dp, pillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
                             tint = secondary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "端到端本地加密 · 安全保护",
-                            fontSize = 14.sp,
+                            text = "端到端本地加密 · 纯离线保护",
+                            fontSize = 12.5.sp,
                             color = secondary
                         )
                     }
@@ -318,7 +392,7 @@ private fun NineDotsIcon(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        val radius = size.minDimension * 0.075f
+        val radius = size.minDimension * 0.08f
         val step = size.minDimension / 3f
         for (row in 0..2) {
             for (col in 0..2) {

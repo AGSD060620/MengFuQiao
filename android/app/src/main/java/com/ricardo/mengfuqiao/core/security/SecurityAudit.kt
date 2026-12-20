@@ -9,10 +9,7 @@ enum class SecurityIssueKind(val label: String) {
     REUSED_PASSWORD("重复密码"),
     OLD_PASSWORD("长期未更新"),
     EMPTY_PASSWORD("未设置密码"),
-    MASTER_NOT_SET("未设置主密码"),
-    MASTER_WEAK("主密码较弱"),
-    MASTER_OLD("主密码长期未更换"),
-    BIOMETRIC_NOT_ENABLED("未启用指纹"),
+    DEVICE_AUTH_NOT_BOUND("未绑定指纹/锁屏密码"),
     BACKUP_NEVER("从未备份"),
     BACKUP_STALE("备份已过期"),
     SCREENSHOT_ALLOWED("允许截屏"),
@@ -47,21 +44,16 @@ data class SecurityCheck(
 
 /** 审计上下文：全部来自真实设置/状态，由界面层采集后传入（纯逻辑可单测） */
 data class SecurityAuditContext(
-    val masterPasswordSet: Boolean,
-    /** 设置/修改主密码时评估的强度名（WEAK/FAIR/GOOD/STRONG）；旧用户未记录为 null */
-    val masterStrengthName: String?,
-    val masterPasswordUpdatedAt: Long,
-    val biometricEnabled: Boolean,
-    val biometricAvailable: Boolean,
+    /** v2 设备包裹 + v2 密钥是否齐全（指纹/锁屏密码可解封 DEK） */
+    val deviceAuthBound: Boolean,
+    /** 设备认证当前是否可用（API30+ 指纹或锁屏任一；API<30 仅强指纹） */
+    val deviceAuthAvailable: Boolean,
     val autoLockSeconds: Int,
     val backgroundLockSeconds: Int,
     val allowScreenshot: Boolean,
     val allowPasswordCopy: Boolean,
     val clipboardClearSeconds: Int,
     val lastBackupAt: Long,
-    /** 系统自动填充是否已启用本应用；null = 无法判定/系统不支持 */
-    val autofillEnabled: Boolean?,
-    val associationCount: Int,
     val nowMs: Long = System.currentTimeMillis()
 )
 
@@ -91,13 +83,12 @@ data class SecurityReport(
  * - 重复密码：同一密码被 >= 2 条 login 记录使用（精确匹配，不展示密码本身）
  * - 长期未更新：当前密码设置时间（最近一次历史留存时刻，无历史取创建时间）
  *   距今 > 365 天
- * - 状态项：主密码设置/强度/年龄、指纹绑定、自动锁定、截屏/复制/剪贴板
- *   设置、备份新鲜度、自动填充状态与关联数
+ * - 状态项：设备认证绑定（指纹/锁屏密码）、自动锁定、截屏/复制/剪贴板
+ *   设置、备份新鲜度
  * 评分扣分表（每类封顶，地板 0）：弱 -5/条(≤25)、重复 -5/条(≤25)、
- * 旧 -2/条(≤10)、空密码 -10/条(≤20)、未设主密码 -30、主密码弱 -15/
- * 一般 -5、主密码超 1 年未换 -5、从未备份 -10、备份超 90 天 -8/超 30 天 -4、
- * 允许截屏 -5、允许复制 -3、剪贴板清理 >120 秒 -3、自动锁定 >120 秒 -5、
- * 指纹可用未启用 -3。
+ * 旧 -2/条(≤10)、空密码 -10/条(≤20)、未绑定设备认证 -30、
+ * 从未备份 -10、备份超 90 天 -8/超 30 天 -4、
+ * 允许截屏 -5、允许复制 -3、剪贴板清理 >120 秒 -3、自动锁定 >120 秒 -5。
  */
 object SecurityAudit {
 
@@ -195,52 +186,18 @@ object SecurityAudit {
             }
         }
 
-        // ---- 主密码 / 指纹 ----
+        // ---- 设备认证绑定 ----
         var deduction = 0
         deduction += minOf(weakCount * 5, 25)
         deduction += minOf(reusedEntryCount * 5, 25)
         deduction += minOf(oldCount * 2, 10)
         deduction += minOf(emptyCount * 10, 20)
 
-        if (!ctx.masterPasswordSet) {
+        if (!ctx.deviceAuthBound) {
             deduction += 30
             issues += SecurityIssue(
-                SecurityIssueKind.MASTER_NOT_SET, SecuritySeverity.HIGH, null, null,
-                "尚未设置主密码，保险库缺少根验证"
-            )
-        } else {
-            when (ctx.masterStrengthName) {
-                "WEAK" -> {
-                    deduction += 15
-                    issues += SecurityIssue(
-                        SecurityIssueKind.MASTER_WEAK, SecuritySeverity.HIGH, null, null,
-                        "主密码强度较弱，建议修改为更长的口令"
-                    )
-                }
-                "FAIR" -> {
-                    deduction += 5
-                    issues += SecurityIssue(
-                        SecurityIssueKind.MASTER_WEAK, SecuritySeverity.MEDIUM, null, null,
-                        "主密码强度一般，建议加长或混合字符类别"
-                    )
-                }
-            }
-            if (ctx.masterPasswordUpdatedAt > 0L &&
-                (ctx.nowMs - ctx.masterPasswordUpdatedAt) / DAY_MS > OLD_PASSWORD_DAYS
-            ) {
-                deduction += 5
-                issues += SecurityIssue(
-                    SecurityIssueKind.MASTER_OLD, SecuritySeverity.LOW, null, null,
-                    "主密码已超过 1 年未更换"
-                )
-            }
-        }
-
-        if (ctx.biometricAvailable && !ctx.biometricEnabled && ctx.masterPasswordSet) {
-            deduction += 3
-            issues += SecurityIssue(
-                SecurityIssueKind.BIOMETRIC_NOT_ENABLED, SecuritySeverity.LOW, null, null,
-                "设备支持指纹但尚未启用，启用后可快速解锁（主密码仍为根验证）"
+                SecurityIssueKind.DEVICE_AUTH_NOT_BOUND, SecuritySeverity.HIGH, null, null,
+                "尚未绑定指纹和锁屏密码，锁定后将无法解锁，请在设置中重新绑定"
             )
         }
 
@@ -379,35 +336,19 @@ object SecurityAudit {
             )
         }
         checks += SecurityCheck(
-            "master", "主密码",
+            "device_auth", "设备认证绑定",
             when {
-                !ctx.masterPasswordSet -> SecurityCheckStatus.BAD
-                ctx.masterStrengthName == "WEAK" -> SecurityCheckStatus.BAD
-                ctx.masterStrengthName == "FAIR" -> SecurityCheckStatus.WARN
-                else -> SecurityCheckStatus.GOOD
+                ctx.deviceAuthBound -> SecurityCheckStatus.GOOD
+                ctx.deviceAuthAvailable -> SecurityCheckStatus.BAD
+                else -> SecurityCheckStatus.BAD
             },
             when {
-                !ctx.masterPasswordSet -> "尚未设置（保险库根验证缺失）"
-                ctx.masterStrengthName == null ->
-                    "已设置 · Argon2id 保护（强度在下次修改主密码时评估）"
-                else -> "已设置 · 强度${strengthLabel(ctx.masterStrengthName)}" +
-                    " · Argon2id 保护" +
-                    if (ctx.masterPasswordUpdatedAt > 0L) {
-                        " · ${daysAgo(ctx.nowMs, ctx.masterPasswordUpdatedAt)}"
-                    } else ""
-            }
-        )
-        checks += SecurityCheck(
-            "biometric", "指纹绑定",
-            when {
-                ctx.biometricEnabled -> SecurityCheckStatus.GOOD
-                ctx.biometricAvailable -> SecurityCheckStatus.WARN
-                else -> SecurityCheckStatus.INFO
-            },
-            when {
-                ctx.biometricEnabled -> "已启用 · 与本机安全硬件绑定"
-                ctx.biometricAvailable -> "设备支持但未启用"
-                else -> "设备未录入指纹或不可用"
+                ctx.deviceAuthBound ->
+                    "已绑定 · 指纹或锁屏密码解封，与本机安全硬件绑定"
+                ctx.deviceAuthAvailable ->
+                    "未绑定 · 请在设置中重新绑定指纹和锁屏密码"
+                else ->
+                    "未绑定 · 设备认证不可用，请确认已设置锁屏密码或录入指纹"
             }
         )
         checks += SecurityCheck(
@@ -445,32 +386,7 @@ object SecurityAudit {
                 else -> "最近导出 ${backupAgeDays} 天前 · 手动备份，无自动云备份"
             }
         )
-        checks += SecurityCheck(
-            "autofill", "自动填充",
-            when (ctx.autofillEnabled) {
-                true -> SecurityCheckStatus.GOOD
-                false -> SecurityCheckStatus.INFO
-                null -> SecurityCheckStatus.INFO
-            },
-            when (ctx.autofillEnabled) {
-                true -> "系统自动填充服务已启用 · ${ctx.associationCount} 条应用/网址关联"
-                false -> "系统自动填充服务未启用"
-                null -> "无法判定系统自动填充状态"
-            }
-        )
         return checks
     }
 
-    private fun strengthLabel(name: String): String = when (name) {
-        "WEAK" -> "弱"
-        "FAIR" -> "一般"
-        "GOOD" -> "良好"
-        "STRONG" -> "强"
-        else -> name
-    }
-
-    private fun daysAgo(nowMs: Long, thenMs: Long): String {
-        val days = (nowMs - thenMs) / DAY_MS
-        return if (days <= 0L) "今天更新" else "${days} 天前更新"
-    }
 }

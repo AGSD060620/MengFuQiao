@@ -57,6 +57,21 @@ class StratumImportException(message: String, cause: Throwable? = null) :
 
 object StratumBackupImporter {
 
+    /**
+     * 合并导入前重新分配 id：导入条目 id 是文件内临时编号（1 起），
+     * 与本地条目同 id 时合并逻辑会按同类型覆盖/异类型跳过，导致
+     * 密钥静默丢失。统一分配到现有最大 id 之后（至少从当前时间戳
+     * 量级起，避免与后续新建条目撞号）。
+     */
+    fun reassignIdsForMerge(
+        notes: List<PassNoteDto>,
+        existingIds: Set<Long>,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<PassNoteDto> {
+        var next = maxOf(existingIds.maxOrNull() ?: 0L, nowMs)
+        return notes.map { it.copy(id = ++next) }
+    }
+
     private const val STRONG_HEADER = "AUTHENTICATORPRO"
     private const val LEGACY_HEADER = "AuthenticatorPro"
     private const val HEADER_BYTES = 16

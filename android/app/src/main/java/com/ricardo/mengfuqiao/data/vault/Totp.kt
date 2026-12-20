@@ -45,7 +45,15 @@ data class TotpPayload(
     val algorithm: String = "SHA1",
     val digits: Int = 6,
     val periodSeconds: Int = 30,
-    val note: String = ""
+    val note: String = "",
+    /** 稳定品牌图标编号（BrandIcons.id）；随加密 payload 与备份一并保存 */
+    val iconId: Int? = null,
+    /** 自定义图标图片 Base64（优先于编号图标）；随加密 payload 与备份保存 */
+    val customIconBase64: String? = null,
+    /** 类型：TOTP / HOTP / STEAM */
+    val type: String = "TOTP",
+    /** HOTP 计数器 */
+    val counter: Long = 0L
 ) {
     fun toJson(): String = CryptoJson.compact.encodeToString(this)
 
@@ -89,7 +97,13 @@ object TotpLogic {
         return TotpItem(
             id = note.id,
             title = note.title,
-            payload = TotpPayload.fromJson(note.payloadJson),
+            payload = TotpPayload.fromJson(note.payloadJson).let { payload ->
+                // 兼容 iconId/自定义图标放在 DTO 顶层的备份
+                payload.copy(
+                    iconId = payload.iconId ?: note.iconId,
+                    customIconBase64 = payload.customIconBase64 ?: note.iconBase64
+                )
+            },
             isFavorite = note.isFavorite,
             tags = note.tags,
             createdAt = note.createdAt,
@@ -110,7 +124,8 @@ object TotpLogic {
         account = "",
         password = null,
         extra = null,
-        iconBase64 = null,
+        iconBase64 = item.payload.customIconBase64,
+        iconId = item.payload.iconId,
         updatedAt = item.updatedAt,
         uris = emptyList(),
         isFavorite = item.isFavorite,
@@ -225,12 +240,42 @@ object TotpLogic {
     /** 指定时刻的验证码；密钥非法返回 null（UI 显示占位，不抛错刷屏） */
     fun codeAt(item: TotpItem, epochMs: Long): String? {
         val secretBytes = base32Decode(item.payload.secret) ?: return null
-        val period = item.payload.periodSeconds
-            .coerceIn(MIN_PERIOD_SECONDS, MAX_PERIOD_SECONDS)
-        val counter = Math.floorDiv(epochMs, period * 1000L)
         return runCatching {
-            hotp(secretBytes, counter, item.payload.digits, item.algorithm)
+            when (item.payload.type.uppercase()) {
+                "HOTP" -> hotp(
+                    secretBytes, item.payload.counter,
+                    item.payload.digits, item.algorithm
+                )
+                "STEAM" -> steamCode(secretBytes, epochMs)
+                else -> {
+                    val period = item.payload.periodSeconds
+                        .coerceIn(MIN_PERIOD_SECONDS, MAX_PERIOD_SECONDS)
+                    val counter = Math.floorDiv(epochMs, period * 1000L)
+                    hotp(secretBytes, counter, item.payload.digits, item.algorithm)
+                }
+            }
         }.getOrNull()
+    }
+
+    /** Steam Guard：SHA1、30 秒、5 位自定义字母表 */
+    fun steamCode(secretBytes: ByteArray, epochMs: Long): String {
+        val counter = Math.floorDiv(epochMs, 30_000L)
+        val counterBytes = ByteArray(8) { i -> (counter shr (56 - i * 8)).toByte() }
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(secretBytes, "HmacSHA1"))
+        val hash = mac.doFinal(counterBytes)
+        val offset = hash[hash.lastIndex].toInt() and 0x0F
+        var binary = ((hash[offset].toInt() and 0x7F) shl 24) or
+            ((hash[offset + 1].toInt() and 0xFF) shl 16) or
+            ((hash[offset + 2].toInt() and 0xFF) shl 8) or
+            (hash[offset + 3].toInt() and 0xFF)
+        val alphabet = "23456789BCDFGHJKMNPQRTVWXY"
+        val sb = StringBuilder()
+        repeat(5) {
+            sb.append(alphabet[binary % alphabet.length])
+            binary /= alphabet.length
+        }
+        return sb.toString()
     }
 
     fun codeAt(
@@ -289,11 +334,8 @@ object TotpLogic {
         }
         val rest = text.substring("otpauth://".length)
         val type = rest.substringBefore('/').lowercase()
-        if (type == "hotp") {
-            return OtpAuthParseResult.Failure("这是计数器型 HOTP，本应用仅支持时间型 TOTP")
-        }
-        if (type != "totp") {
-            return OtpAuthParseResult.Failure("仅支持 otpauth://totp/ 类型的链接")
+        if (type != "totp" && type != "hotp") {
+            return OtpAuthParseResult.Failure("仅支持 otpauth://totp/ 或 otpauth://hotp/ 链接")
         }
         val afterType = rest.substringAfter('/', "")
         val labelRaw = afterType.substringBefore('?')
@@ -343,10 +385,122 @@ object TotpLogic {
             secret = secret,
             algorithm = TotpAlgorithm.fromKey(algorithmRaw).key,
             digits = digits,
-            periodSeconds = period
+            periodSeconds = period,
+            type = if (type == "hotp") "HOTP" else "TOTP",
+            counter = params["counter"]?.trim()?.toLongOrNull() ?: 0L
         )
         val title = issuer.ifBlank { labelAccount.ifBlank { "动态密钥" } }
         return OtpAuthParseResult.Success(payload, title)
+    }
+
+
+    /**
+     * Google Authenticator 迁移码 otpauth-migration://offline?data=<base64 protobuf>
+     * 自研极简 protobuf 解析（OtpParameters: secret/name/issuer/algorithm/digits/type），
+     * 仅取 TOTP 条目，返回 (payload, 建议标题) 列表；解析失败返回空列表。
+     */
+    fun parseMigrationUri(raw: String): List<Pair<TotpPayload, String>> {
+        val text = raw.trim()
+        if (!text.startsWith("otpauth-migration://", ignoreCase = true)) return emptyList()
+        val dataParam = text.substringAfter("data=", "").substringBefore('&')
+        if (dataParam.isBlank()) return emptyList()
+        val bytes = runCatching {
+            java.util.Base64.getUrlDecoder().decode(
+                percentDecode(dataParam, plusAsSpace = false)
+            )
+        }.getOrNull() ?: runCatching {
+            java.util.Base64.getDecoder().decode(
+                percentDecode(dataParam, plusAsSpace = false)
+            )
+        }.getOrNull() ?: return emptyList()
+
+        fun readVarint(buf: ByteArray, pos: IntArray): Long {
+            var result = 0L
+            var shift = 0
+            while (pos[0] < buf.size) {
+                val b = buf[pos[0]++].toInt() and 0xFF
+                result = result or ((b and 0x7F).toLong() shl shift)
+                if (b and 0x80 == 0) break
+                shift += 7
+                if (shift > 63) break
+            }
+            return result
+        }
+        fun readBytes(buf: ByteArray, pos: IntArray): ByteArray {
+            val len = readVarint(buf, pos).toInt()
+            if (len < 0 || pos[0] + len > buf.size) return ByteArray(0)
+            val out = buf.copyOfRange(pos[0], pos[0] + len)
+            pos[0] += len
+            return out
+        }
+        fun skipField(buf: ByteArray, pos: IntArray, wire: Int) {
+            when (wire) {
+                0 -> readVarint(buf, pos)
+                1 -> pos[0] = minOf(buf.size, pos[0] + 8)
+                2 -> readBytes(buf, pos)
+                5 -> pos[0] = minOf(buf.size, pos[0] + 4)
+                else -> pos[0] = buf.size
+            }
+        }
+
+        val results = mutableListOf<Pair<TotpPayload, String>>()
+        val pos = intArrayOf(0)
+        while (pos[0] < bytes.size) {
+            val tag = readVarint(bytes, pos).toInt()
+            val field = tag ushr 3
+            val wire = tag and 0x7
+            if (field == 1 && wire == 2) {
+                val entry = readBytes(bytes, pos)
+                var secretBytes = ByteArray(0)
+                var name = ""
+                var issuer = ""
+                var algorithm = TotpAlgorithm.SHA1
+                var digits = 6
+                var type = 2 // 1=HOTP 2=TOTP
+                val ep = intArrayOf(0)
+                while (ep[0] < entry.size) {
+                    val etag = readVarint(entry, ep).toInt()
+                    val efield = etag ushr 3
+                    val ewire = etag and 0x7
+                    when {
+                        efield == 1 && ewire == 2 -> secretBytes = readBytes(entry, ep)
+                        efield == 2 && ewire == 2 ->
+                            name = readBytes(entry, ep).toString(Charsets.UTF_8)
+                        efield == 3 && ewire == 2 ->
+                            issuer = readBytes(entry, ep).toString(Charsets.UTF_8)
+                        efield == 4 && ewire == 0 -> algorithm = when (
+                            readVarint(entry, ep).toInt()
+                        ) {
+                            2 -> TotpAlgorithm.SHA256
+                            3 -> TotpAlgorithm.SHA512
+                            else -> TotpAlgorithm.SHA1
+                        }
+                        efield == 5 && ewire == 0 ->
+                            digits = if (readVarint(entry, ep).toInt() == 2) 8 else 6
+                        efield == 6 && ewire == 0 -> type = readVarint(entry, ep).toInt()
+                        else -> skipField(entry, ep, ewire)
+                    }
+                }
+                if (type == 2 && secretBytes.isNotEmpty()) {
+                    val account = name.substringAfter(':', name).trim()
+                    val payload = TotpPayload(
+                        issuer = issuer.trim(),
+                        account = account,
+                        secret = base32Encode(secretBytes),
+                        algorithm = algorithm.key,
+                        digits = digits,
+                        periodSeconds = 30
+                    )
+                    if (isValidSecret(payload.secret)) {
+                        results += payload to
+                            payload.issuer.ifBlank { account.ifBlank { "动态密钥" } }
+                    }
+                }
+            } else {
+                skipField(bytes, pos, wire)
+            }
+        }
+        return results
     }
 
     private fun percentDecode(raw: String, plusAsSpace: Boolean): String {

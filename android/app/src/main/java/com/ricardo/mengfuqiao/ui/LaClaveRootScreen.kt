@@ -70,6 +70,7 @@ fun LaClaveRootScreen(
     onRequestDeviceReauth: () -> Unit = {},
     onRequestCreateExportFile: (String) -> Unit,
     onRequestOpenImportFile: () -> Unit,
+    onRequestOpenStratumFile: () -> Unit = {},
     onExitApp: () -> Unit
 ) {
     val context = LocalContext.current
@@ -77,7 +78,22 @@ fun LaClaveRootScreen(
     androidx.compose.runtime.LaunchedEffect(state.deviceAuth.promptRequest) {
         if (state.deviceAuth.promptRequest > 0L) onResumePendingDeviceAuth()
     }
-    val isDark = state.settings.themeMode == "dark"
+    // 入口验证关闭时打开应用直接进入（敏感查看/复制仍需验证）
+    androidx.compose.runtime.LaunchedEffect(
+        state.settings.entryAuthEnabled, state.isAuthPassed, state.isMigrationReady
+    ) {
+        if (!state.settings.entryAuthEnabled && !state.isAuthPassed &&
+            state.isMigrationReady
+        ) {
+            viewModel.tryEntryAutoUnlock()
+        }
+    }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = when (state.settings.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark // system：跟随系统深浅色
+    }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
     BackHandler(enabled = state.isAuthPassed) {
@@ -136,7 +152,8 @@ fun LaClaveRootScreen(
                         isDark = isDark,
                         skipAnimation = state.isAutoLocked,
                         // 已绑定/过渡/首次创建时自动弹验证；损坏时不自动弹
-                        autoTriggerBiometric = !state.isAutoLocked &&
+                        autoTriggerBiometric = state.settings.entryAuthEnabled &&
+                            !state.isAutoLocked &&
                             state.deviceAuth.authState !=
                             com.ricardo.mengfuqiao.core.security.VaultAuthState.BROKEN &&
                             !state.legacyTransition.showDialog,
@@ -194,7 +211,7 @@ fun LaClaveRootScreen(
                                         onEditNote = { id -> viewModel.openEditor(id) },
                                         onAddWithBrand = { brand ->
                                             if (brand == null) viewModel.openEditor(null)
-                                            else viewModel.openEditorWithBrand(brand.name, brand.category)
+                                            else viewModel.openEditorWithBrand(brand.name, brand.category, brand.id)
                                         },
                                         onCopyAccount = { note ->
                                             viewModel.copySensitive(
@@ -290,6 +307,8 @@ fun LaClaveRootScreen(
                                             viewModel.scanLatestBackupOrPickFile(context, onRequestOpenImportFile)
                                         },
                                         onOpenSmartConvert = { viewModel.openCryptoDialog(CryptoDialogMode.SMART_CONVERT) },
+                                        onOpenStratumImport = onRequestOpenStratumFile,
+                                        onSetEntryAuthEnabled = viewModel::setEntryAuthEnabled,
                                         onOpenAbout = { viewModel.setShowAboutDialog(true) },
                                         deviceAuthBound = state.deviceAuth.bound,
                                         onRebindDeviceAuth = onRequestRebindDeviceAuth,
@@ -372,7 +391,8 @@ fun LaClaveRootScreen(
                     onShowAlert = { msg -> viewModel.showAlert(msg) },
                     deviceAuthBound = state.deviceAuth.bound,
                     onReauthDevice = onRequestDeviceReauth,
-                    onRestoreModeChange = viewModel::setRestoreMode
+                    onRestoreModeChange = viewModel::setRestoreMode,
+                    onStratumImportConfirm = viewModel::executeStratumImport
                 )
 
                 AboutDialog(

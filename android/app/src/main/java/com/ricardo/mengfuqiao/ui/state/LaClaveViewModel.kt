@@ -9,6 +9,7 @@ import com.ricardo.mengfuqiao.core.crypto.AesGcmCipher
 import com.ricardo.mengfuqiao.core.crypto.BiometricKeyManager
 import com.ricardo.mengfuqiao.core.crypto.KeystoreEnvelopeManager
 import com.ricardo.mengfuqiao.core.crypto.DeviceKeyManager
+import com.ricardo.mengfuqiao.core.crypto.EntryKeyManager
 import com.ricardo.mengfuqiao.core.crypto.LegacyMasterPasswordEngine
 import com.ricardo.mengfuqiao.data.db.MigrationGuard
 import com.ricardo.mengfuqiao.data.db.entities.VaultMetaEntity
@@ -29,6 +30,7 @@ import com.ricardo.mengfuqiao.core.security.SecurityEventType
 import com.ricardo.mengfuqiao.data.backup.BackupCryptoService
 import com.ricardo.mengfuqiao.data.backup.BackupPrecheckResult
 import com.ricardo.mengfuqiao.data.backup.RestoreMode
+import com.ricardo.mengfuqiao.data.backup.StratumBackupImporter
 import com.ricardo.mengfuqiao.data.db.entities.SecurityEventEntity
 import com.ricardo.mengfuqiao.data.backup.PublicBackupStorage
 import com.ricardo.mengfuqiao.data.parser.SmartParagraphParser
@@ -1085,6 +1087,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     VaultMetaEntity(createdAt = now, updatedAt = now)
                 )
                 DeviceKeyManager.deleteKey()
+                EntryKeyManager.deleteKey()
                 BiometricKeyManager.deleteKey()
                 KeystoreEnvelopeManager.deleteLegacyKey()
             }
@@ -1331,6 +1334,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             password = targetNote?.password ?: "",
             extra = targetNote?.extra ?: "",
             iconBase64 = targetNote?.iconBase64,
+            iconId = targetNote?.iconId,
             tagsInput = targetNote?.tags?.joinToString("，") ?: "",
             isFavorite = targetNote?.isFavorite ?: false
         )
@@ -1345,14 +1349,15 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** 从图标库选择应用/公司后新建：预填标题与分类，卡片图标按标题自动匹配 */
-    fun openEditorWithBrand(title: String, category: String) {
+    fun openEditorWithBrand(title: String, category: String, iconId: Int? = null) {
         openEditor(null)
         _uiState.update { state ->
             val draft = state.editorDraft ?: return@update state
             state.copy(
                 editorDraft = draft.copy(
                     title = title,
-                    selectedCategory = category.ifBlank { draft.selectedCategory }
+                    selectedCategory = category.ifBlank { draft.selectedCategory },
+                    iconId = iconId
                 )
             )
         }
@@ -1459,6 +1464,73 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
             }
             autoLock.onSceneChanged(_uiState.value.isAuthPassed, false)
             showAlert("已删除", isBottom = true)
+        }
+    }
+
+    private var entryAutoUnlockInFlight = false
+
+    /**
+     * 进软件验证开关。关闭：已解锁态下用 EntryKeyManager（Keystore 无认证
+     * 密钥）包裹 DEK 存 DataStore，之后打开应用直接进入；敏感查看/复制
+     * 仍走指纹/锁屏门控。开启：立即删除无认证包裹与密钥，恢复 v2 真解封。
+     */
+    fun setEntryAuthEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                if (enabled) {
+                    prefsRepo.clearEntryWrap()
+                    withContext(Dispatchers.IO) { EntryKeyManager.deleteKey() }
+                    prefsRepo.updateSettings { it.copy(entryAuthEnabled = true) }
+                    showAlert("已开启进软件验证，打开应用需验证指纹或锁屏密码", isBottom = true)
+                } else {
+                    val dek = vaultRepo.copyActiveDek()
+                    if (dek == null) {
+                        showAlert("请先解锁后再关闭进软件验证", isBottom = true)
+                        return@launch
+                    }
+                    try {
+                        val (wrapped, iv) = withContext(Dispatchers.IO) {
+                            EntryKeyManager.wrapDek(dek)
+                        }
+                        prefsRepo.saveEntryWrap(wrapped, iv)
+                    } finally {
+                        AesGcmCipher.wipe(dek)
+                    }
+                    prefsRepo.updateSettings { it.copy(entryAuthEnabled = false) }
+                    showAlert(
+                        "已关闭进软件验证：打开应用直接进入，查看/复制敏感内容仍需验证",
+                        isBottom = true, durationMs = 4500L
+                    )
+                }
+            } catch (_: Exception) {
+                showAlert("设置失败，请重试", isBottom = true)
+            }
+        }
+    }
+
+    /** 入口验证关闭时自动解封进入（启动/自动锁定后回前台调用，防重入） */
+    fun tryEntryAutoUnlock() {
+        val st = _uiState.value
+        if (st.settings.entryAuthEnabled || st.isAuthPassed ||
+            !st.isMigrationReady || entryAutoUnlockInFlight
+        ) return
+        entryAutoUnlockInFlight = true
+        viewModelScope.launch {
+            try {
+                val wrap = prefsRepo.getEntryWrap() ?: return@launch
+                val dek = withContext(Dispatchers.IO) {
+                    EntryKeyManager.unwrapDek(wrap.first, wrap.second)
+                }
+                try {
+                    enterWithDek(dek, null)
+                } finally {
+                    AesGcmCipher.wipe(dek)
+                }
+            } catch (_: Exception) {
+                showAlert("自动进入失败，请验证指纹或锁屏密码解锁", isBottom = true)
+            } finally {
+                entryAutoUnlockInFlight = false
+            }
         }
     }
 
@@ -1770,6 +1842,67 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 }
                 showAlert(
                     "❌ ${e.message ?: "解密失败：备份密码错误或文件损坏"}",
+                    isBottom = true, durationMs = 5000L
+                )
+            } finally {
+                AesGcmCipher.wipe(pwdChars)
+            }
+        }
+    }
+
+    private var pendingStratumBytes: ByteArray? = null
+
+    /** 选好 Stratum 备份文件后打开密码输入（明文 JSON 也走此框，密码可空） */
+    fun openStratumImport(bytes: ByteArray, fileName: String = "") {
+        if (!StratumBackupImporter.isStratumBackup(bytes)) {
+            showAlert("不是 Stratum 备份文件（.authpro 或明文 JSON）", isBottom = true)
+            return
+        }
+        pendingStratumBytes = bytes
+        _uiState.update {
+            it.copy(
+                cryptoDialog = CryptoDialogState(
+                    isOpen = true,
+                    mode = CryptoDialogMode.STRATUM_IMPORT,
+                    importFileName = fileName
+                )
+            )
+        }
+    }
+
+    fun executeStratumImport(password: String) {
+        val bytes = pendingStratumBytes ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = true))
+            }
+            val pwdChars = password.toCharArray()
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    StratumBackupImporter.importStratumBackup(bytes, pwdChars)
+                }
+                // 合并导入：同 id 冲突由 RestoreLogic 重新分配，不覆盖现有库
+                val summary = vaultRepo.restoreImportedNotes(
+                    result.notes, RestoreMode.MERGE
+                )
+                pendingStratumBytes = null
+                _uiState.update { it.copy(cryptoDialog = CryptoDialogState()) }
+                val skipped = if (result.skippedCount > 0) {
+                    "，跳过 ${result.skippedCount} 条不支持类型"
+                } else {
+                    ""
+                }
+                showAlert(
+                    "Stratum 导入完成：动态密钥 ${result.notes.size} 条$skipped，" +
+                        "保险库共 ${summary.finalCount} 条",
+                    isBottom = true, durationMs = 5500L
+                )
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(cryptoDialog = it.cryptoDialog.copy(isProcessing = false))
+                }
+                showAlert(
+                    "❌ ${e.message ?: "导入失败：备份密码错误或文件损坏"}",
                     isBottom = true, durationMs = 5000L
                 )
             } finally {

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -49,6 +53,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +83,8 @@ import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import com.ricardo.mengfuqiao.data.vault.TotpPayload
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.components.TopSheet
+import com.ricardo.mengfuqiao.ui.passwords.BrandIconView
+import com.ricardo.mengfuqiao.ui.passwords.BrandIcons
 import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 import kotlinx.coroutines.delay
 
@@ -102,9 +110,17 @@ fun TotpSection(
 ) {
     var query by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var sortMode by remember { mutableStateOf(0) } // 0 名称 1 最近使用 2 添加时间
     var detailId by remember { mutableStateOf<Long?>(null) }
     var editor by remember { mutableStateOf<TotpEditorState?>(null) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 验证码默认遮蔽：验证指纹/锁屏后显示 30 秒（id -> 显示截止时间）
+    var revealedUntil by remember {
+        mutableStateOf<Map<Long, Long>>(emptyMap())
+    }
+    var showScanner by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf<String?>(null) }
 
     // 倒计时刷新：250ms tick 保证周期切换与进度条平滑
     LaunchedEffect(Unit) {
@@ -114,8 +130,17 @@ fun TotpSection(
         }
     }
 
-    val visible = remember(items, query, favoritesOnly) {
-        TotpLogic.visibleItems(items, query, favoritesOnly)
+    val categories = remember(items) {
+        items.flatMap { it.tags }.distinct().sorted()
+    }
+    val visible = remember(items, query, favoritesOnly, selectedCategory, sortMode) {
+        val filtered = TotpLogic.visibleItems(items, query, favoritesOnly)
+            .filter { selectedCategory == null || selectedCategory in it.tags }
+        when (sortMode) {
+            1 -> filtered.sortedByDescending { it.lastUsedAt }
+            2 -> filtered.sortedByDescending { it.createdAt }
+            else -> filtered.sortedBy { it.displayIssuer.lowercase() }
+        }
     }
     val detailItem = detailId?.let { id -> items.find { it.id == id } }
 
@@ -148,14 +173,39 @@ fun TotpSection(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TotpChip("全部", !favoritesOnly) { favoritesOnly = false }
+                TotpChip("全部", !favoritesOnly && selectedCategory == null) {
+                    favoritesOnly = false
+                    selectedCategory = null
+                }
                 TotpChip("★ 收藏", favoritesOnly) { favoritesOnly = !favoritesOnly }
+                TotpChip(
+                    when (sortMode) {
+                        1 -> "排序：最近"
+                        2 -> "排序：添加"
+                        else -> "排序：名称"
+                    },
+                    false
+                ) { sortMode = (sortMode + 1) % 3 }
                 Text(
                     "共 ${items.size} 个",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically)
                 )
+            }
+            if (categories.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.take(6).forEach { category ->
+                        TotpChip(category, selectedCategory == category) {
+                            selectedCategory =
+                                if (selectedCategory == category) null else category
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(10.dp))
 
@@ -185,6 +235,11 @@ fun TotpSection(
                         TotpCard(
                             item = item,
                             nowMs = nowMs,
+                            revealed = nowMs < (revealedUntil[item.id] ?: 0L),
+                            onReveal = {
+                                revealedUntil = revealedUntil +
+                                    (item.id to System.currentTimeMillis() + 30_000L)
+                            },
                             onClick = { detailId = item.id },
                             onToggleFavorite = { onToggleFavorite(item) },
                             onCopyCode = { code -> onCopyCode(item, code) }
@@ -194,12 +249,83 @@ fun TotpSection(
             }
         }
 
-        FloatingActionButton(
-            onClick = { editor = TotpEditorState.New },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "添加动态密钥")
+            FloatingActionButton(onClick = { showScanner = true }) {
+                Icon(Icons.Rounded.QrCodeScanner, contentDescription = "扫码添加动态密钥")
+            }
+            FloatingActionButton(onClick = { editor = TotpEditorState.New }) {
+                Icon(Icons.Rounded.Add, contentDescription = "添加动态密钥")
+            }
         }
+        scanMessage?.let { msg ->
+            Text(
+                msg,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 92.dp, start = 24.dp, end = 24.dp)
+            )
+        }
+    }
+
+    if (showScanner) {
+        QrScannerSheet(
+            onDismiss = { showScanner = false },
+            onScanned = { text ->
+                showScanner = false
+                val migration = TotpLogic.parseMigrationUri(text)
+                when {
+                    migration.isNotEmpty() -> {
+                        val now = System.currentTimeMillis()
+                        migration.forEachIndexed { index, (payload, title) ->
+                            val withIcon = payload.copy(
+                                iconId = BrandIcons.matchIconName(payload.issuer)?.id
+                                    ?: BrandIcons.match(title)?.id
+                            )
+                            onSaveTotp(
+                                TotpLogic.toDto(
+                                    TotpItem(
+                                        id = now + index,
+                                        title = title,
+                                        payload = withIcon,
+                                        createdAt = now + index,
+                                        updatedAt = now
+                                    )
+                                )
+                            )
+                        }
+                        scanMessage = "已扫码导入 ${migration.size} 个动态密钥"
+                    }
+                    else -> when (val result = TotpLogic.parseOtpAuthUri(text)) {
+                        is TotpLogic.OtpAuthParseResult.Success -> {
+                            val now = System.currentTimeMillis()
+                            val payload = result.payload.copy(
+                                iconId = BrandIcons.matchIconName(
+                                    result.payload.issuer
+                                )?.id ?: BrandIcons.match(result.suggestedTitle)?.id
+                            )
+                            onSaveTotp(
+                                TotpLogic.toDto(
+                                    TotpItem(
+                                        id = now,
+                                        title = result.suggestedTitle,
+                                        payload = payload,
+                                        createdAt = now,
+                                        updatedAt = now
+                                    )
+                                )
+                            )
+                            scanMessage = "已扫码添加「${result.suggestedTitle}」"
+                        }
+                        is TotpLogic.OtpAuthParseResult.Failure ->
+                            scanMessage = result.message
+                    }
+                }
+            }
+        )
     }
 
     detailItem?.let { item ->
@@ -216,7 +342,19 @@ fun TotpSection(
                 detailId = null
                 onDeleteTotp(item.id)
             },
-            onCopyCode = { code -> onCopyCode(item, code) }
+            onCopyCode = { code -> onCopyCode(item, code) },
+            onNextCounter = {
+                onSaveTotp(
+                    TotpLogic.toDto(
+                        item.copy(
+                            payload = item.payload.copy(
+                                counter = item.payload.counter + 1
+                            ),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                )
+            }
         )
     }
 
@@ -289,14 +427,18 @@ private fun TotpChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun TotpCard(
     item: TotpItem,
     nowMs: Long,
+    revealed: Boolean,
+    onReveal: () -> Unit,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onCopyCode: (String) -> Unit
+    onCopyCode: (String) -> Unit,
+    onNextCounter: () -> Unit = {}
 ) {
     val code = remember(item, nowMs / 1000L) { TotpLogic.codeAt(item, nowMs) }
     val remaining = TotpLogic.remainingSeconds(item.payload.periodSeconds, nowMs)
     val fraction = TotpLogic.remainingFraction(item.payload.periodSeconds, nowMs)
     val expiring = remaining <= 5
+    val sensitiveGate = rememberSensitiveGate()
 
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -314,19 +456,13 @@ private fun TotpCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0A84FF).copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = Color(0xFF0A84FF),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                BrandIconView(
+                    title = item.displayIssuer,
+                    fallbackColorHex = null,
+                    size = 44.dp,
+                    iconBase64 = item.payload.customIconBase64,
+                    iconId = item.payload.iconId
+                )
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -358,7 +494,11 @@ private fun TotpCard(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = code?.let { TotpLogic.formatCode(it) } ?: "密钥无效",
+                    text = when {
+                        code == null -> "密钥无效"
+                        revealed -> TotpLogic.formatCode(code)
+                        else -> "••• •••"
+                    },
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -378,12 +518,31 @@ private fun TotpCard(
                 )
                 if (code != null) {
                     IconButton(
-                        onClick = { onCopyCode(code) },
+                        onClick = {
+                            if (revealed) {
+                                // 隐藏不需要验证（提前结束显示窗口）
+                            } else {
+                                sensitiveGate("查看验证码") { onReveal() }
+                            }
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            if (revealed) Icons.Rounded.VisibilityOff
+                            else Icons.Rounded.Visibility,
+                            contentDescription = if (revealed) "验证码显示中" else "验证后查看验证码",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            sensitiveGate("复制验证码") { onCopyCode(code) }
+                        },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             Icons.Rounded.ContentCopy,
-                            contentDescription = "复制验证码",
+                            contentDescription = "验证后复制验证码",
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -455,6 +614,8 @@ private fun TotpDetailSheet(
     val code = remember(item, nowMs / 1000L) { TotpLogic.codeAt(item, nowMs) }
     val remaining = TotpLogic.remainingSeconds(item.payload.periodSeconds, nowMs)
     val fraction = TotpLogic.remainingFraction(item.payload.periodSeconds, nowMs)
+    var revealed by remember(item.id) { mutableStateOf(false) }
+    val sensitiveGate = rememberSensitiveGate()
 
     TopSheet(onDismissRequest = onDismiss) {
         Column(
@@ -464,6 +625,14 @@ private fun TotpDetailSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                BrandIconView(
+                    title = item.displayIssuer,
+                    fallbackColorHex = null,
+                    size = 48.dp,
+                    iconBase64 = item.payload.customIconBase64,
+                    iconId = item.payload.iconId
+                )
+                Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.displayIssuer, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(
@@ -484,7 +653,11 @@ private fun TotpDetailSheet(
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                text = code?.let { TotpLogic.formatCode(it) } ?: "密钥无效",
+                text = when {
+                    code == null -> "密钥无效"
+                    revealed -> TotpLogic.formatCode(code)
+                    else -> "••• •••"
+                },
                 fontSize = 40.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -523,8 +696,28 @@ private fun TotpDetailSheet(
             }
             Spacer(Modifier.height(22.dp))
             if (code != null) {
+                if (!revealed) {
+                    Button(
+                        onClick = {
+                            sensitiveGate("查看验证码") { revealed = true }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text("验证后查看验证码")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 Button(
-                    onClick = { onCopyCode(code) },
+                    onClick = {
+                        sensitiveGate("复制验证码") { onCopyCode(code) }
+                    },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -545,6 +738,14 @@ private fun TotpDetailSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(14.dp))
+            }
+            if (item.payload.type.equals("HOTP", ignoreCase = true)) {
+                Button(
+                    onClick = onNextCounter,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("下一个验证码（计数器 ${item.payload.counter} → ${item.payload.counter + 1}）") }
+                Spacer(Modifier.height(12.dp))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -602,11 +803,50 @@ private fun TotpEditorSheet(
     var periodText by remember(editorKey) {
         mutableStateOf((existing?.payload?.periodSeconds ?: 30).toString())
     }
+    var entryType by remember(editorKey) {
+        mutableStateOf(existing?.payload?.type?.uppercase() ?: "TOTP")
+    }
+    var counterText by remember(editorKey) {
+        mutableStateOf((existing?.payload?.counter ?: 0L).toString())
+    }
     var note by remember(editorKey) { mutableStateOf(existing?.payload?.note ?: "") }
     var tagsInput by remember(editorKey) {
         mutableStateOf(existing?.tags?.joinToString("，") ?: "")
     }
     var uriInput by remember(editorKey) { mutableStateOf("") }
+    var iconId by remember(editorKey) {
+        mutableStateOf(existing?.payload?.iconId)
+    }
+    var customIconBase64 by remember(editorKey) {
+        mutableStateOf(existing?.payload?.customIconBase64)
+    }
+    var showIconPicker by remember(editorKey) { mutableStateOf(false) }
+    var showEditorScanner by remember(editorKey) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val iconImageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val input = context.contentResolver.openInputStream(uri)
+                val bitmap = android.graphics.BitmapFactory.decodeStream(input)
+                input?.close()
+                if (bitmap != null) {
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(
+                        bitmap, 192, 192, true
+                    )
+                    val out = java.io.ByteArrayOutputStream()
+                    scaled.compress(
+                        android.graphics.Bitmap.CompressFormat.PNG, 100, out
+                    )
+                    customIconBase64 = android.util.Base64.encodeToString(
+                        out.toByteArray(), android.util.Base64.NO_WRAP
+                    )
+                    iconId = null
+                }
+            }
+        }
+    }
     var secretVisible by remember(editorKey) { mutableStateOf(false) }
     // 显示 TOTP 密钥的二次验证门控；动态码复制时效短，不验证
     val sensitiveGate = rememberSensitiveGate()
@@ -659,6 +899,8 @@ private fun TotpEditorSheet(
                                     TotpAlgorithm.fromKey(result.payload.algorithm)
                                 digits = result.payload.digits
                                 periodText = result.payload.periodSeconds.toString()
+                        entryType = result.payload.type.uppercase()
+                        counterText = result.payload.counter.toString()
                                 errorText = null
                                 duplicateWarned = false
                             }
@@ -669,7 +911,59 @@ private fun TotpEditorSheet(
                     Text("解析链接并填入下方")
                 }
                 Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { showEditorScanner = true }) {
+                    Icon(
+                        Icons.Rounded.QrCodeScanner,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text("扫码填入")
+                }
+                Spacer(Modifier.height(8.dp))
             }
+
+            // 图标选择：真实品牌 logo（编号随备份保存）或自定义图片
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrandIconView(
+                    title = issuer.ifBlank { title.ifBlank { "动态密钥" } },
+                    fallbackColorHex = null,
+                    size = 48.dp,
+                    iconBase64 = customIconBase64,
+                    iconId = iconId
+                )
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            customIconBase64 != null -> "自定义图标"
+                            iconId != null -> "图标 #$iconId · " +
+                                (BrandIcons.byId(iconId)?.name ?: "")
+                            else -> "按发行方自动匹配图标"
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "编号随加密备份保存，导入后对应恢复",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { showIconPicker = true }) { Text("选择图标") }
+            }
+            Row {
+                TextButton(onClick = { iconImageLauncher.launch("image/*") }) {
+                    Text(if (customIconBase64 == null) "导入自定义图标" else "更换自定义图标")
+                }
+                if (customIconBase64 != null || iconId != null) {
+                    TextButton(onClick = {
+                        customIconBase64 = null
+                        iconId = null
+                    }) { Text("恢复自动匹配") }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = title,
@@ -733,6 +1027,26 @@ private fun TotpEditorSheet(
             )
             Spacer(Modifier.height(14.dp))
 
+            Text("类型", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("TOTP" to "TOTP 时间型", "HOTP" to "HOTP 计数器", "STEAM" to "Steam")
+                    .forEach { (key, label) ->
+                        TotpChip(label, entryType == key) { entryType = key }
+                    }
+            }
+            if (entryType == "HOTP") {
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = counterText,
+                    onValueChange = { counterText = it.filter { c -> c.isDigit() } },
+                    label = { Text("计数器") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             Text("算法", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(
@@ -802,7 +1116,13 @@ private fun TotpEditorSheet(
                             algorithm = algorithm.key,
                             digits = digits,
                             periodSeconds = periodText.toIntOrNull() ?: -1,
-                            note = note.trim()
+                            note = note.trim(),
+                            type = entryType,
+                            counter = counterText.toLongOrNull() ?: 0L,
+                            iconId = iconId ?: BrandIcons.matchIconName(
+                                issuer.trim().ifBlank { title.trim() }
+                            )?.id,
+                            customIconBase64 = customIconBase64
                         )
                         val effectiveTitle =
                             title.trim().ifBlank { payload.issuer }
@@ -842,5 +1162,109 @@ private fun TotpEditorSheet(
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showIconPicker) {
+        var pickerQuery by remember { mutableStateOf("") }
+        val pickerBrands = remember(pickerQuery) {
+            val q = pickerQuery.trim().lowercase()
+            if (q.isEmpty()) {
+                BrandIcons.ALL
+            } else {
+                BrandIcons.ALL.filter { brand ->
+                    brand.name.lowercase().contains(q) ||
+                        brand.id.toString() == q ||
+                        brand.aliases.any { it.lowercase().contains(q) }
+                }
+            }
+        }
+        TopSheet(onDismissRequest = { showIconPicker = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            ) {
+                Text("选择图标", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = pickerQuery,
+                    onValueChange = { pickerQuery = it },
+                    placeholder = { Text("搜索品牌或编号，如 Binance / 1003") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.height(420.dp)
+                ) {
+                    gridItems(pickerBrands) { brand ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable {
+                                iconId = brand.id
+                                customIconBase64 = null
+                                if (title.isBlank()) title = brand.name
+                                if (issuer.isBlank()) issuer = brand.name
+                                showIconPicker = false
+                            }
+                        ) {
+                            BrandIconView(
+                                title = brand.name,
+                                fallbackColorHex = null,
+                                size = 46.dp,
+                                iconId = brand.id
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${brand.name} · #${brand.id}",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { showIconPicker = false }) {
+                        Text("取消")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditorScanner) {
+        QrScannerSheet(
+            onDismiss = { showEditorScanner = false },
+            onScanned = { text ->
+                showEditorScanner = false
+                uriInput = text
+                when (val result = TotpLogic.parseOtpAuthUri(text)) {
+                    is TotpLogic.OtpAuthParseResult.Success -> {
+                        title = result.suggestedTitle
+                        issuer = result.payload.issuer
+                        account = result.payload.account
+                        secret = result.payload.secret
+                        algorithm = TotpAlgorithm.fromKey(result.payload.algorithm)
+                        digits = result.payload.digits
+                        periodText = result.payload.periodSeconds.toString()
+                        iconId = BrandIcons.matchIconName(
+                            result.payload.issuer
+                        )?.id ?: BrandIcons.match(result.suggestedTitle)?.id
+                        errorText = null
+                        duplicateWarned = false
+                    }
+                    is TotpLogic.OtpAuthParseResult.Failure ->
+                        errorText = result.message
+                }
+            }
+        )
     }
 }

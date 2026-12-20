@@ -32,6 +32,10 @@ data class PassNoteDto(
     val extra: String? = null,
     /** 用户导入的自定义图标图片（Base64），为空时按标题匹配内置图标库 */
     val iconBase64: String? = null,
+    /** 稳定品牌图标编号（BrandIcons.id）；备份一并保存，导入按编号恢复图标 */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val iconId: Int? = null,
     val updatedAt: Long? = null,
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)

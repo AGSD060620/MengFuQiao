@@ -286,7 +286,8 @@ fun PasswordListScreen(
                                     BrandIconView(
                                         title = note.title,
                                         fallbackColorHex = note.color,
-                                        iconBase64 = note.iconBase64
+                                        iconBase64 = note.iconBase64,
+                                        iconId = note.iconId
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     Text(
@@ -360,7 +361,8 @@ fun PasswordListScreen(
                         title = note.title,
                         fallbackColorHex = note.color,
                         size = 44.dp,
-                        iconBase64 = note.iconBase64
+                        iconBase64 = note.iconBase64,
+                        iconId = note.iconId
                     )
                     Spacer(Modifier.size(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -707,10 +709,10 @@ fun PasswordListScreen(
                                 onAddWithBrand(brand)
                             }
                         ) {
-                            BrandIconView(title = brand.name, fallbackColorHex = null, size = 46.dp)
+                            BrandIconView(title = brand.name, fallbackColorHex = null, size = 46.dp, iconId = brand.id)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                brand.name,
+                                "${brand.name} · #${brand.id}",
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

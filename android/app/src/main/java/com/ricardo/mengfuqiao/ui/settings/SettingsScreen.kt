@@ -73,6 +73,8 @@ fun SettingsScreen(
     onOpenExport: () -> Unit,
     onOpenImport: () -> Unit,
     onOpenSmartConvert: () -> Unit,
+    onOpenStratumImport: () -> Unit = {},
+    onSetEntryAuthEnabled: (Boolean) -> Unit = {},
     onOpenAbout: () -> Unit,
     deviceAuthBound: Boolean = false,
     onRebindDeviceAuth: () -> Unit = {},
@@ -85,7 +87,12 @@ fun SettingsScreen(
     onSecurityCenterOpened: (String) -> Unit = {}
 ) {
     var showSecurityCenter by remember { mutableStateOf(false) }
-    val isDark = settings.themeMode == "dark"
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = when (settings.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
     val dimens = LocalLaClaveDimens.current
     val mutedColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5D5D5D)
     val fontSizeIconTint = adaptAccentColor(Color(0xFFFF3B30), isDark)
@@ -203,22 +210,68 @@ fun SettingsScreen(
                 }
             }
             SettingsDivider(isDark)
-            SettingSwitchRow(
-                icon = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                iconTint = Color(0xFFFFB000),
-                title = "深色模式",
-                checked = isDark,
-                isDark = isDark,
-                verticalPadding = 15.dp,
-                onCheckedChange = { checked ->
-                    onUpdateSettings { it.copy(themeMode = if (checked) "dark" else "light") }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconBadge(
+                        icon = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                        tint = Color(0xFFFFB000),
+                        isDark = isDark
+                    )
+                    Spacer(Modifier.width(13.dp))
+                    Column {
+                        Text("外观主题", fontSize = dimens.textBase, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when (settings.themeMode) {
+                                "dark" -> "深色"
+                                "light" -> "浅色"
+                                else -> "跟随系统"
+                            },
+                            fontSize = dimens.textXs,
+                            color = mutedColor
+                        )
+                    }
                 }
-            )
+                val themeKeys = listOf("light", "dark", "system")
+                LaClaveSegmentedControl(
+                    options = listOf("浅色", "深色", "跟随系统"),
+                    selectedIndex = themeKeys.indexOf(settings.themeMode)
+                        .let { if (it >= 0) it else 2 },
+                    activeTextColor = Color(0xFFFFB000),
+                    isDark = isDark,
+                    onSelect = { idx ->
+                        onUpdateSettings { it.copy(themeMode = themeKeys[idx]) }
+                    },
+                    modifier = Modifier.width(196.dp),
+                    height = 33.dp,
+                    cornerRadius = 10.dp,
+                    innerPadding = 3.dp,
+                    fontSize = dimens.textSm
+                )
+            }
         }
 
         Spacer(Modifier.height(20.dp))
 
         SettingsGroup(title = "访问安全", isDark = isDark) {
+            SettingSwitchRow(
+                icon = Icons.Rounded.Fingerprint,
+                iconTint = Color(0xFF34C759),
+                title = "进软件验证",
+                subtitle = if (settings.entryAuthEnabled) {
+                    "打开应用需验证指纹或锁屏密码"
+                } else {
+                    "已关闭：打开直接进入。风险：拿到已解锁手机的人能看到条目列表，" +
+                        "查看/复制敏感内容仍需验证"
+                },
+                checked = settings.entryAuthEnabled,
+                isDark = isDark,
+                onCheckedChange = onSetEntryAuthEnabled
+            )
+            SettingsDivider(isDark)
             SettingSwitchRow(
                 icon = if (settings.allowScreenshot) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                 iconTint = Color(0xFF7986CB),
@@ -391,6 +444,15 @@ fun SettingsScreen(
                 subtitle = "预检预览后合并/替换恢复 · 失败不覆盖现有库",
                 isDark = isDark,
                 onClick = onOpenImport
+            )
+            SettingsDivider(isDark)
+            SettingActionRow(
+                icon = Icons.Rounded.Timer,
+                iconTint = Color(0xFF0A84FF),
+                title = "导入 Stratum 备份",
+                subtitle = "凭备份密码导入动态密钥与图标（合并，不覆盖现有库）",
+                isDark = isDark,
+                onClick = onOpenStratumImport
             )
             SettingsDivider(isDark)
             SettingActionRow(

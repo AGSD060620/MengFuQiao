@@ -19,7 +19,9 @@ enum class CryptoDialogMode {
     IMPORT,
     SMART_IMPORT,
     SMART_CONVERT,
-    SMART_CONVERT_CONFIRM
+    SMART_CONVERT_CONFIRM,
+    /** Stratum 备份凭密码导入（合并动态密钥） */
+    STRATUM_IMPORT
 }
 
 data class CryptoDialogState(
@@ -57,6 +59,7 @@ data class EditorDraft(
     val password: String = "",
     val extra: String = "",
     val iconBase64: String? = null,
+    val iconId: Int? = null,
     /** 阶段4：标签输入文本（逗号分隔，保存时解析） */
     val tagsInput: String = "",
     /** 阶段4：收藏标记（编辑时透传，避免保存重置收藏） */

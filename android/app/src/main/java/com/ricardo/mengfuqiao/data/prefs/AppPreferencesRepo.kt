@@ -20,7 +20,8 @@ import kotlinx.serialization.encodeToString
 private val Context.laClaveDataStore: DataStore<Preferences> by preferencesDataStore(name = "laclave_prefs")
 
 data class AppSettings(
-    val themeMode: String = "light",
+    /** 主题：system 跟随系统（默认）/ light 浅色 / dark 深色 */
+    val themeMode: String = "system",
     val fontSizeMode: String = "standard",
     val allowPasswordCopy: Boolean = false,
     val allowScreenshot: Boolean = false,
@@ -32,7 +33,10 @@ data class AppSettings(
     /** 前台无操作自动锁定秒数（切后台固定 8 秒，见 AutoLockCoordinator） */
     val autoLockSeconds: Int = 40,
     /** 复制敏感内容后剪贴板自动清除秒数 */
-    val clipboardClearSeconds: Int = 60
+    val clipboardClearSeconds: Int = 60,
+    /** 进软件验证开关：true=打开应用需指纹/锁屏真解封；false=直接进入，
+     *  敏感查看/复制仍需验证（风险见 EntryKeyManager 与设置文案） */
+    val entryAuthEnabled: Boolean = true
 )
 
 /**
@@ -53,6 +57,9 @@ class AppPreferencesRepo(context: Context) {
         val MASTER_UPDATED_AT = longPreferencesKey("master_password_updated_at")
         val AUTO_LOCK_SECONDS = intPreferencesKey("auto_lock_seconds")
         val CLIPBOARD_CLEAR_SECONDS = intPreferencesKey("clipboard_clear_seconds")
+        val ENTRY_AUTH_ENABLED = booleanPreferencesKey("entry_auth_enabled")
+        val ENTRY_WRAP = stringPreferencesKey("entry_wrap")
+        val ENTRY_WRAP_IV = stringPreferencesKey("entry_wrap_iv")
 
         val KEY_WRAP_JSON = stringPreferencesKey("key_wrap_json")
         val NATIVE_MIGRATION_DONE = booleanPreferencesKey("native_migration_v2_done")
@@ -66,7 +73,7 @@ class AppPreferencesRepo(context: Context) {
     }
 
     private fun readSettings(prefs: Preferences): AppSettings = AppSettings(
-        themeMode = prefs[Keys.THEME_MODE] ?: "light",
+        themeMode = prefs[Keys.THEME_MODE] ?: "system",
         fontSizeMode = prefs[Keys.FONT_SIZE_MODE] ?: "standard",
         allowPasswordCopy = prefs[Keys.ALLOW_PWD_COPY] ?: false,
         allowScreenshot = prefs[Keys.ALLOW_SCREENSHOT] ?: false,
@@ -74,7 +81,8 @@ class AppPreferencesRepo(context: Context) {
         lastBackupAt = prefs[Keys.LAST_BACKUP_AT] ?: 0L,
         autoLockSeconds = (prefs[Keys.AUTO_LOCK_SECONDS] ?: 40).coerceIn(15, 1800),
         clipboardClearSeconds =
-            (prefs[Keys.CLIPBOARD_CLEAR_SECONDS] ?: 60).coerceIn(10, 1800)
+            (prefs[Keys.CLIPBOARD_CLEAR_SECONDS] ?: 60).coerceIn(10, 1800),
+        entryAuthEnabled = prefs[Keys.ENTRY_AUTH_ENABLED] ?: true
     )
 
     suspend fun getSettingsSnapshot(): AppSettings = settingsFlow.first()
@@ -131,6 +139,28 @@ class AppPreferencesRepo(context: Context) {
         }
     }
 
+    /** 入口验证关闭时的 DEK 包裹（EntryKeyManager）；开启入口验证后必须清除 */
+    suspend fun getEntryWrap(): Pair<String, String>? {
+        val prefs = dataStore.data.first()
+        val wrapped = prefs[Keys.ENTRY_WRAP] ?: return null
+        val iv = prefs[Keys.ENTRY_WRAP_IV] ?: return null
+        return wrapped to iv
+    }
+
+    suspend fun saveEntryWrap(wrapped: String, iv: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ENTRY_WRAP] = wrapped
+            prefs[Keys.ENTRY_WRAP_IV] = iv
+        }
+    }
+
+    suspend fun clearEntryWrap() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.ENTRY_WRAP)
+            prefs.remove(Keys.ENTRY_WRAP_IV)
+        }
+    }
+
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         dataStore.edit { prefs ->
             val updated = transform(readSettings(prefs))
@@ -143,6 +173,7 @@ class AppPreferencesRepo(context: Context) {
             prefs[Keys.AUTO_LOCK_SECONDS] = updated.autoLockSeconds.coerceIn(15, 1800)
             prefs[Keys.CLIPBOARD_CLEAR_SECONDS] =
                 updated.clipboardClearSeconds.coerceIn(10, 1800)
+            prefs[Keys.ENTRY_AUTH_ENABLED] = updated.entryAuthEnabled
         }
     }
 

@@ -85,7 +85,10 @@ object VaultCryptoMapper {
             extraEnc = if (isAsset) null else note.extra?.let {
                 encryptField(dekBytes, it, aad("extraEnc"))
             },
-            iconEnc = if (isAsset) null else note.iconBase64?.let {
+            // 自定义图标图片优先；无自定义时把稳定图标编号加密存入同一列，
+            // 不新增明文列、不泄露品牌信息，备份 DTO 则直接带 iconId
+            iconEnc = if (isAsset) null else (note.iconBase64
+                ?: note.iconId?.let { "mfq-icon-id:$it" })?.let {
                 encryptField(dekBytes, it, aad("iconEnc"))
             },
             createdAt = existing?.createdAt
@@ -129,7 +132,12 @@ object VaultCryptoMapper {
             account = decryptField(dekBytes, entity.accountEnc, aadOf(entity, "accountEnc")),
             password = entity.passwordEnc?.let { decryptField(dekBytes, it, aadOf(entity, "passwordEnc")) },
             extra = entity.extraEnc?.let { decryptField(dekBytes, it, aadOf(entity, "extraEnc")) },
-            iconBase64 = entity.iconEnc?.let { decryptField(dekBytes, it, aadOf(entity, "iconEnc")) },
+            iconBase64 = entity.iconEnc?.let {
+                decryptField(dekBytes, it, aadOf(entity, "iconEnc"))
+            }?.takeUnless { it.startsWith("mfq-icon-id:") },
+            iconId = entity.iconEnc?.let {
+                decryptField(dekBytes, it, aadOf(entity, "iconEnc"))
+            }?.removePrefix("mfq-icon-id:")?.toIntOrNull(),
             updatedAt = entity.updatedAt,
             isFavorite = entity.isFavorite,
             lastUsedAt = entity.lastUsedAt,

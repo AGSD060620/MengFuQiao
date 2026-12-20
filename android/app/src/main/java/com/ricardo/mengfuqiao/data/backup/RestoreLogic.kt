@@ -90,7 +90,9 @@ object RestoreLogic {
             account = if (isLogin) item.account else "",
             password = if (isLogin) item.password else null,
             extra = if (isLogin) item.extra else null,
-            iconBase64 = if (isLogin) item.iconBase64 else null,
+            // TOTP 自定义图标/编号随条目保留，导入后图标对应恢复
+            iconBase64 = if (isLogin || item.itemType == "totp") item.iconBase64 else null,
+            iconId = if (isLogin || item.itemType == "totp") item.iconId else null,
             payloadJson = if (isLogin) null else item.payloadJson,
             groupId = if (isLogin) item.groupId else null,
             category = when {

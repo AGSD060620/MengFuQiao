@@ -16,8 +16,8 @@ android {
         applicationId ="com.ricardo.mengfuqiao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 22
-        versionName "2.0.0"
+        versionCode 23
+        versionName "2.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -75,6 +75,13 @@ dependencies {
     ksp 'androidx.room:room-compiler:2.7.1'
     implementation 'androidx.datastore:datastore-preferences:1.1.1'
     implementation 'androidx.lifecycle:lifecycle-process:2.8.7'
+    // 二维码扫描（ui/vault/QrScannerSheet.kt）：CameraX 预览+帧分析，ZXing core 纯本地解码，零网络
+    // CameraX 1.5.3：minCompileSdk 35 / minAGP 8.6 / minSdk 23，均在本工程（36 / 8.13 / 24）之内
+    implementation 'androidx.camera:camera-core:1.5.3'
+    implementation 'androidx.camera:camera-camera2:1.5.3'
+    implementation 'androidx.camera:camera-lifecycle:1.5.3'
+    implementation 'androidx.camera:camera-view:1.5.3'
+    implementation 'com.google.zxing:core:3.5.3'
 
     testImplementation "junit:junit:$junitVersion"
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0'

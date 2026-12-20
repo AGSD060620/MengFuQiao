@@ -80,7 +80,8 @@ fun CryptoBackupDialogs(
     // 导出前重新验证（指纹/锁屏密码）/ 恢复模式
     deviceAuthBound: Boolean = false,
     onReauthDevice: () -> Unit = {},
-    onRestoreModeChange: (RestoreMode) -> Unit = {}
+    onRestoreModeChange: (RestoreMode) -> Unit = {},
+    onStratumImportConfirm: (String) -> Unit = {}
 ) {
     var latchedState by remember { mutableStateOf(state) }
     if (state.isOpen) {
@@ -105,6 +106,7 @@ fun CryptoBackupDialogs(
         CryptoDialogMode.EXPORT_REAUTH -> 0.20f
         CryptoDialogMode.EXPORT -> 0.18f
         CryptoDialogMode.IMPORT -> 0.08f
+        CryptoDialogMode.STRATUM_IMPORT -> 0.18f
     }
 
     LaClaveModalContainer(
@@ -546,6 +548,94 @@ fun CryptoBackupDialogs(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            CryptoDialogMode.STRATUM_IMPORT -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = importTint,
+                            modifier = Modifier.size(dimens.iconXl)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text("导入 Stratum 备份", fontSize = dimens.textXl, fontWeight = LaClaveBoldWeight, color = primaryText)
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "输入 Stratum 备份密码，动态密钥与图标合并导入" +
+                                if (displayState.importFileName.isNotBlank()) {
+                                    "\n${displayState.importFileName}"
+                                } else {
+                                    ""
+                                },
+                            fontSize = dimens.textSm, color = mutedText,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    LaClaveInputBox(
+                        value = pwdInput,
+                        onValueChange = { pwdInput = it },
+                        placeholder = "Stratum 备份密码（明文备份可留空）...",
+                        isDark = isDark,
+                        enabled = state.isOpen && !displayState.isProcessing,
+                        autoFocus = state.isOpen,
+                        minHeight = 54.dp,
+                        cornerRadius = 16.dp,
+                        fontSize = dimens.textLg,
+                        visualTransformation =
+                            if (showPwd) VisualTransformation.None
+                            else PasswordVisualTransformation(),
+                        trailingReservedPadding = 36.dp,
+                        trailingContent = {
+                            Icon(
+                                imageVector = if (showPwd) {
+                                    Icons.Rounded.VisibilityOff
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = null,
+                                tint = mutedText,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 15.dp)
+                                    .size(dimens.iconBase)
+                                    .jellyClickable { showPwd = !showPwd }
+                            )
+                        }
+                    )
+                    if (displayState.isProcessing) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp), strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("正在解密并导入...", fontSize = dimens.textSm, color = mutedText)
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp)
+                    ) {
+                        ModalActionButton(
+                            "取消", cancelBg, primaryText, Modifier.weight(1f),
+                            enabled = state.isOpen && !displayState.isProcessing,
+                            onClick = onDismiss
+                        )
+                        ModalActionButton(
+                            label = if (displayState.isProcessing) "导入中..." else "解密并导入",
+                            bgColor = if (displayState.isProcessing) cancelBg else importTint,
+                            textColor = if (displayState.isProcessing) mutedText else onAccent,
+                            modifier = Modifier.weight(1f),
+                            enabled = state.isOpen && !displayState.isProcessing
+                        ) { onStratumImportConfirm(pwdInput) }
                     }
                 }
             }

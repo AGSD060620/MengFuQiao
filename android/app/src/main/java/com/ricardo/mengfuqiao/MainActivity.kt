@@ -76,6 +76,29 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+
+    private val openStratumLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use {
+                    it.readBytes()
+                } ?: ByteArray(0)
+                val displayName = runCatching {
+                    contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull() ?: ""
+                viewModel.openStratumImport(bytes, displayName)
+            } catch (e: Exception) {
+                viewModel.showAlert("读取文件失败: ${e.message ?: "未知错误"}", isBottom = true)
+            }
+        }
+
     private val activityLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) = viewModel.onAppForeground()
         override fun onStop(owner: LifecycleOwner) = viewModel.autoLock.onAppBackground()
@@ -206,6 +229,10 @@ class MainActivity : FragmentActivity() {
                     viewModel.autoLock.isSystemIntentActive = true
                     openBackupLauncher.launch(arrayOf("*/*"))
                 },
+                onRequestOpenStratumFile = {
+                    viewModel.autoLock.isSystemIntentActive = true
+                    openStratumLauncher.launch(arrayOf("*/*"))
+                },
                 onExitApp = { finishAndRemoveTask() }
             )
         }
@@ -238,7 +265,15 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(!shouldBlockScreenshot)
         }
-        val lightIcons = !state.isAuthPassed || state.settings.themeMode == "dark"
+        val systemNight = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val effectiveDark = when (state.settings.themeMode) {
+            "dark" -> true
+            "light" -> false
+            else -> systemNight
+        }
+        val lightIcons = !state.isAuthPassed || effectiveDark
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.isAppearanceLightStatusBars = !lightIcons
         insetsController.isAppearanceLightNavigationBars = !lightIcons

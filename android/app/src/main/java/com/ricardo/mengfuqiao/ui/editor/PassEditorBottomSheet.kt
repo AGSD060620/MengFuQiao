@@ -155,6 +155,7 @@ fun PassEditorDrawer(
     val sensitiveGate = rememberSensitiveGate()
     var extra by remember { mutableStateOf("") }
     var iconBase64 by remember { mutableStateOf<String?>(null) }
+    var iconId by remember { mutableStateOf<Int?>(null) }
     var tagsInput by remember { mutableStateOf("") }
     var isFavorite by remember { mutableStateOf(false) }
     // 阶段4 密码生成器选项（仅编辑器内临时状态）
@@ -178,6 +179,7 @@ fun PassEditorDrawer(
         nextPassword: String = password,
         nextExtra: String = extra,
         nextIconBase64: String? = iconBase64,
+        nextIconId: Int? = iconId,
         nextTagsInput: String = tagsInput,
         nextIsFavorite: Boolean = isFavorite
     ) {
@@ -193,6 +195,7 @@ fun PassEditorDrawer(
                 password = nextPassword,
                 extra = nextExtra,
                 iconBase64 = nextIconBase64,
+                iconId = nextIconId,
                 tagsInput = nextTagsInput,
                 isFavorite = nextIsFavorite
             )
@@ -215,6 +218,7 @@ fun PassEditorDrawer(
                 password = draft.password
                 extra = draft.extra
                 iconBase64 = draft.iconBase64
+                iconId = draft.iconId
                 tagsInput = draft.tagsInput
                 isFavorite = draft.isFavorite
             } else {
@@ -228,6 +232,7 @@ fun PassEditorDrawer(
                 password = editingNote?.password ?: ""
                 extra = editingNote?.extra ?: ""
                 iconBase64 = editingNote?.iconBase64
+                iconId = editingNote?.iconId
                 tagsInput = editingNote?.tags?.joinToString("，") ?: ""
                 isFavorite = editingNote?.isFavorite ?: false
             }
@@ -1056,6 +1061,7 @@ fun PassEditorDrawer(
                                         password = password,
                                         extra = extra.trim(),
                                         iconBase64 = iconBase64,
+                                        iconId = iconId,
                                         updatedAt = System.currentTimeMillis(),
                                         isFavorite = isFavorite,
                                         lastUsedAt = editingNote?.lastUsedAt ?: 0L,

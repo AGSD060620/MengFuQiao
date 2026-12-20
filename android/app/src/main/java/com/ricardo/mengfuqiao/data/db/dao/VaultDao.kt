@@ -164,9 +164,6 @@ interface VaultDao {
     )
     suspend fun pruneSecurityEvents(keep: Int = 500)
 
-    @Query("DELETE FROM vault_entry_uris")
-    suspend fun clearAllUris()
-
     @Query("DELETE FROM entry_tags")
     suspend fun clearAllEntryTags()
 

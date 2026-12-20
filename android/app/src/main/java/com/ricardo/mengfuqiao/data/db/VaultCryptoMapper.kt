@@ -5,7 +5,6 @@ import com.ricardo.mengfuqiao.core.crypto.CryptoJson
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.db.entities.CategoryEntity
 import com.ricardo.mengfuqiao.data.db.entities.VaultEntryEntity
-import com.ricardo.mengfuqiao.data.db.entities.VaultEntryUriEntity
 import com.ricardo.mengfuqiao.data.vault.VibrantColors
 import kotlinx.serialization.encodeToString
 
@@ -31,7 +30,7 @@ object VaultCryptoMapper {
         return "$FIELD_FORMAT_V2_PREFIX${payload.iv}:${payload.ciphertext}"
     }
 
-    /** 无 AAD 上下文的旧入口：仅供 URI 等无记录上下文场景，新代码应传 AAD */
+    /** 无 AAD 上下文的旧入口：仅供存量旧格式兼容场景，新代码应传 AAD */
     fun encryptField(dekBytes: ByteArray, value: String): String {
         val payload = AesGcmCipher.encrypt(dekBytes, value)
         return "${payload.iv}:${payload.ciphertext}"
@@ -185,48 +184,11 @@ object VaultCryptoMapper {
         }
     }
 
-    /**
-     * 派生 URI 索引专用 HMAC 密钥并计算加盐盲索引（调用方无需手动管理中间密钥生命周期）
-     */
-    fun computeUriHash(dekBytes: ByteArray, normalizedUri: String): String {
-        val uriIndexKey = AesGcmCipher.deriveHkdfSha256(
-            ikm = dekBytes,
-            info = AesGcmCipher.URI_INDEX_HKDF_INFO.toByteArray(Charsets.UTF_8)
-        )
-        return try {
-            AesGcmCipher.computeHmacSha256Hex(uriIndexKey, normalizedUri)
-        } finally {
-            AesGcmCipher.wipe(uriIndexKey)
-        }
-    }
-
-    fun toUriEntity(
-        entryId: Long,
-        normalizedUri: String,
-        uriType: Int,
-        dekBytes: ByteArray,
-        isAutoLearned: Boolean = false,
-        nowMs: Long = System.currentTimeMillis()
-    ): VaultEntryUriEntity {
-        return VaultEntryUriEntity(
-            entryId = entryId,
-            uriValue = encryptField(dekBytes, normalizedUri, fieldAad(entryId, "login", 1, "uriValue")),
-            uriType = uriType,
-            uriHash = computeUriHash(dekBytes, normalizedUri),
-            isAutoLearned = isAutoLearned,
-            lastMatchedAt = nowMs
-        )
-    }
-
-    fun decryptUriValue(entity: VaultEntryUriEntity, dekBytes: ByteArray): String =
-        decryptField(dekBytes, entity.uriValue, fieldAad(entity.entryId, "login", 1, "uriValue"))
-
     fun computeCanonicalNotesSha256(notes: List<PassNoteDto>): String {
         val sorted = notes
             .map {
                 it.copy(
                     category = it.category.ifBlank { "未分类" },
-                    uris = it.uris.distinct().sorted(),
                     // 规范哈希只校验内容一致性：归一化收藏/最近使用/创建时间等易变元数据
                     isFavorite = false,
                     lastUsedAt = 0L,

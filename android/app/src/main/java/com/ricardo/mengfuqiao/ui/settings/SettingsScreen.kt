@@ -1,7 +1,9 @@
 package com.ricardo.mengfuqiao.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AssignmentReturned
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -25,8 +28,8 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -41,17 +44,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.core.security.AutoLockCoordinator
 import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
 import com.ricardo.mengfuqiao.core.security.SecurityAudit
 import com.ricardo.mengfuqiao.core.security.SecurityAuditContext
 import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
-import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.ui.components.LaClaveSegmentedControl
 import com.ricardo.mengfuqiao.ui.components.LaClaveSwitch
@@ -106,6 +111,15 @@ fun SettingsScreen(
         )
     }
 
+    val scoreColor = adaptAccentColor(
+        when {
+            securityReport.score >= 90 -> Color(0xFF34C759)
+            securityReport.score >= 60 -> Color(0xFFFF9500)
+            else -> Color(0xFFFF3B30)
+        },
+        isDark
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -114,36 +128,32 @@ fun SettingsScreen(
     ) {
         ExemptLargeOnlyFontScale {
             val exemptDimens = LocalLaClaveDimens.current
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 20.dp)
-            ) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).padding(bottom = 16.dp)) {
                 Text(
                     text = "梦浮桥",
                     fontSize = exemptDimens.text3xl,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
-                Text(
-                    text = "密码本设置",
-                    fontSize = exemptDimens.text3xl,
-                    fontWeight = LaClaveBoldWeight,
                     color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "密码本设置与安全中心",
+                    fontSize = 13.sp,
+                    color = mutedColor
                 )
             }
         }
 
         SettingsGroup(title = "安全中心", isDark = isDark) {
             SettingActionRow(
-                Icons.Rounded.Shield,
-                when {
+                icon = Icons.Rounded.Shield,
+                iconTint = when {
                     securityReport.score >= 90 -> Color(0xFF34C759)
                     securityReport.score >= 60 -> Color(0xFFFF9500)
                     else -> Color(0xFFFF3B30)
                 },
-                "安全中心 · ${securityReport.score} 分（${securityReport.gradeLabel}）",
-                if (securityReport.issues.isEmpty()) {
+                title = "安全检测与审计",
+                subtitle = if (securityReport.issues.isEmpty()) {
                     "弱/重复/旧密码与备份、指纹、锁定等真实检测"
                 } else {
                     "${securityReport.issues.size} 项待处理 · " +
@@ -151,27 +161,29 @@ fun SettingsScreen(
                         "重复 ${securityReport.reusedEntryCount} · " +
                         "旧 ${securityReport.oldCount}"
                 },
-                isDark
-            ) { showSecurityCenter = true }
+                isDark = isDark,
+                trailingBadgeText = "${securityReport.score} 分",
+                trailingBadgeColor = scoreColor,
+                onClick = { showSecurityCenter = true }
+            )
         }
 
         Spacer(Modifier.height(20.dp))
 
         SettingsGroup(title = "外观偏好", isDark = isDark) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.TextFields,
-                        contentDescription = null,
+                    SettingsIconBadge(
+                        icon = Icons.Rounded.TextFields,
                         tint = fontSizeIconTint,
-                        modifier = Modifier.size(dimens.iconBase)
+                        isDark = isDark
                     )
-                    Spacer(Modifier.width(15.dp))
-                    Text("字号调整", fontSize = dimens.textBase, fontWeight = LaClaveBoldWeight)
+                    Spacer(Modifier.width(13.dp))
+                    Text("字号调整", fontSize = dimens.textBase, fontWeight = FontWeight.SemiBold)
                 }
                 ExemptLargeOnlyFontScale {
                     val exemptDimens = LocalLaClaveDimens.current
@@ -182,7 +194,7 @@ fun SettingsScreen(
                         activeTextColor = fontSizeIconTint,
                         isDark = isDark,
                         onSelect = { idx -> onUpdateSettings { it.copy(fontSizeMode = keys[idx]) } },
-                        modifier = Modifier.width(175.dp),
+                        modifier = Modifier.width(172.dp),
                         height = 33.dp,
                         cornerRadius = 10.dp,
                         innerPadding = 3.dp,
@@ -193,11 +205,11 @@ fun SettingsScreen(
             SettingsDivider(isDark)
             SettingSwitchRow(
                 icon = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                iconTint = Color(0xFFFFCC00),
+                iconTint = Color(0xFFFFB000),
                 title = "深色模式",
                 checked = isDark,
                 isDark = isDark,
-                verticalPadding = 18.dp,
+                verticalPadding = 15.dp,
                 onCheckedChange = { checked ->
                     onUpdateSettings { it.copy(themeMode = if (checked) "dark" else "light") }
                 }
@@ -211,7 +223,7 @@ fun SettingsScreen(
                 icon = if (settings.allowScreenshot) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                 iconTint = Color(0xFF7986CB),
                 title = "密码截屏权限",
-                subtitle = "密码明文状态下截屏",
+                subtitle = "密码明文状态下允许截屏",
                 checked = settings.allowScreenshot,
                 isDark = isDark,
                 onCheckedChange = { v -> onUpdateSettings { it.copy(allowScreenshot = v) } }
@@ -221,60 +233,65 @@ fun SettingsScreen(
                 icon = Icons.Rounded.ContentCopy,
                 iconTint = Color(0xFF5856D6),
                 title = "密码复制权限",
-                subtitle = "密码明文状态下复制",
+                subtitle = "密码明文状态下允许复制",
                 checked = settings.allowPasswordCopy,
                 isDark = isDark,
                 onCheckedChange = { v -> onUpdateSettings { it.copy(allowPasswordCopy = v) } }
             )
             SettingsDivider(isDark)
-            // 设备认证是唯一解锁方式，不可停用（停用即无人能解锁）；
-            // 健康时只显示状态，绑定不健康时提供重新绑定
             SettingActionRow(
-                Icons.Rounded.Fingerprint,
-                Color(0xFF007AFF),
-                if (deviceAuthBound) "指纹和锁屏密码" else "重新绑定指纹和锁屏密码",
-                if (deviceAuthBound) {
-                    "已绑定 · 与本机安全硬件绑定，取消锁屏或换机只能靠加密备份恢复"
+                icon = Icons.Rounded.Fingerprint,
+                iconTint = Color(0xFF007AFF),
+                title = if (deviceAuthBound) "指纹和锁屏密码" else "重新绑定指纹和锁屏密码",
+                subtitle = if (deviceAuthBound) {
+                    "已绑定 · 与本机安全硬件绑定，换机请靠加密备份恢复"
                 } else {
                     "尚未绑定 · 锁定后将无法解锁，请立即重新绑定"
                 },
-                isDark
-            ) {
-                if (deviceAuthBound) {
-                    onShowAlert(
-                        "已绑定指纹和锁屏密码。请务必导出加密备份：" +
-                            "取消锁屏密码或换机后只能靠备份恢复",
-                        true
-                    )
-                } else {
-                    onRebindDeviceAuth()
+                isDark = isDark,
+                trailingBadgeText = if (deviceAuthBound) "已绑定" else "未绑定",
+                trailingBadgeColor = adaptAccentColor(
+                    if (deviceAuthBound) Color(0xFF34C759) else Color(0xFFFF3B30),
+                    isDark
+                ),
+                onClick = {
+                    if (deviceAuthBound) {
+                        onShowAlert(
+                            "已绑定指纹和锁屏密码。请务必导出加密备份：" +
+                                "取消锁屏密码或换机后只能靠备份恢复",
+                            true
+                        )
+                    } else {
+                        onRebindDeviceAuth()
+                    }
                 }
-            }
+            )
             SettingsDivider(isDark)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
+                    SettingsIconBadge(
+                        icon = Icons.Rounded.Timer,
                         tint = adaptAccentColor(Color(0xFF5856D6), isDark),
-                        modifier = Modifier.size(dimens.iconBase)
+                        isDark = isDark
                     )
-                    Spacer(Modifier.width(15.dp))
+                    Spacer(Modifier.width(13.dp))
                     Column {
                         Text(
-                            "自动锁定", fontSize = dimens.textBase,
-                            fontWeight = LaClaveBoldWeight
+                            "自动锁定",
+                            fontSize = dimens.textBase,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "前台无操作锁定 · 切后台 8 秒锁定",
-                            fontSize = dimens.textXs, color = mutedColor
+                            "前台无操作 · 切后台 8 秒锁定",
+                            fontSize = dimens.textXs,
+                            color = mutedColor
                         )
                     }
                 }
@@ -290,36 +307,39 @@ fun SettingsScreen(
                             it.copy(autoLockSeconds = autoLockOptions[idx])
                         }
                     },
-                    modifier = Modifier.width(175.dp),
-                    height = 33.dp, cornerRadius = 10.dp,
-                    innerPadding = 3.dp, fontSize = dimens.textSm
+                    modifier = Modifier.width(172.dp),
+                    height = 33.dp,
+                    cornerRadius = 10.dp,
+                    innerPadding = 3.dp,
+                    fontSize = dimens.textSm
                 )
             }
             SettingsDivider(isDark)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = null,
+                    SettingsIconBadge(
+                        icon = Icons.Rounded.ContentCopy,
                         tint = adaptAccentColor(Color(0xFF30B0C7), isDark),
-                        modifier = Modifier.size(dimens.iconBase)
+                        isDark = isDark
                     )
-                    Spacer(Modifier.width(15.dp))
+                    Spacer(Modifier.width(13.dp))
                     Column {
                         Text(
-                            "剪贴板清理", fontSize = dimens.textBase,
-                            fontWeight = LaClaveBoldWeight
+                            "剪贴板清理",
+                            fontSize = dimens.textBase,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             "复制敏感内容后自动清除",
-                            fontSize = dimens.textXs, color = mutedColor
+                            fontSize = dimens.textXs,
+                            color = mutedColor
                         )
                     }
                 }
@@ -336,9 +356,11 @@ fun SettingsScreen(
                             it.copy(clipboardClearSeconds = clipboardOptions[idx])
                         }
                     },
-                    modifier = Modifier.width(175.dp),
-                    height = 33.dp, cornerRadius = 10.dp,
-                    innerPadding = 3.dp, fontSize = dimens.textSm
+                    modifier = Modifier.width(172.dp),
+                    height = 33.dp,
+                    cornerRadius = 10.dp,
+                    innerPadding = 3.dp,
+                    fontSize = dimens.textSm
                 )
             }
         }
@@ -347,25 +369,38 @@ fun SettingsScreen(
 
         SettingsGroup(title = "数据管理", isDark = isDark) {
             SettingActionRow(
-                Icons.Rounded.Lock, Color(0xFF007AFF), "加密导出备份",
-                if (settings.lastBackupAt > 0L) {
-                    "重新验证后自选位置 · Argon2id · 上次 " +
+                icon = Icons.Rounded.Lock,
+                iconTint = Color(0xFF007AFF),
+                title = "加密导出备份",
+                subtitle = if (settings.lastBackupAt > 0L) {
+                    "Argon2id 加密 · 上次 " +
                         java.text.SimpleDateFormat(
                             "yyyy-MM-dd", java.util.Locale.CHINA
                         ).format(java.util.Date(settings.lastBackupAt))
                 } else {
                     "重新验证后自选位置 · Argon2id · 从未导出"
                 },
-                isDark, onOpenExport
+                isDark = isDark,
+                onClick = onOpenExport
             )
             SettingsDivider(isDark)
             SettingActionRow(
-                Icons.Rounded.Key, Color(0xFFAF52DE), "从备份恢复",
-                "预检预览后合并/替换恢复 · 失败不覆盖现有库",
-                isDark, onOpenImport
+                icon = Icons.Rounded.Key,
+                iconTint = Color(0xFFAF52DE),
+                title = "从备份恢复",
+                subtitle = "预检预览后合并/替换恢复 · 失败不覆盖现有库",
+                isDark = isDark,
+                onClick = onOpenImport
             )
             SettingsDivider(isDark)
-            SettingActionRow(Icons.Rounded.AssignmentReturned, Color(0xFFFF8A65), "从剪贴板智能转换", "从个人记录导入(仅支持段落式)", isDark, onOpenSmartConvert)
+            SettingActionRow(
+                icon = Icons.Rounded.AssignmentReturned,
+                iconTint = Color(0xFFFF8A65),
+                title = "从剪贴板智能转换",
+                subtitle = "从个人记录导入（仅支持段落式）",
+                isDark = isDark,
+                onClick = onOpenSmartConvert
+            )
         }
 
         ExemptLargeOnlyFontScale {
@@ -374,14 +409,27 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(vertical = 40.dp)
+                    .padding(vertical = 32.dp)
                     .jellyClickable(onClick = onOpenAbout),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text("- © 2026 梦浮桥 -", fontSize = exemptDimens.textXs, fontWeight = LaClaveBoldWeight, color = mutedColor)
-                Text("A secure local password vault 🛡️", fontSize = exemptDimens.textXs, fontWeight = LaClaveBoldWeight, color = mutedColor)
-                Text("Tun & PaMa AG", fontSize = exemptDimens.textXs, fontWeight = LaClaveBoldWeight, color = mutedColor)
+                Text(
+                    "- © 2026 梦浮桥 -",
+                    fontSize = exemptDimens.textXs,
+                    fontWeight = LaClaveBoldWeight,
+                    color = mutedColor.copy(alpha = 0.85f)
+                )
+                Text(
+                    "A secure local password vault",
+                    fontSize = exemptDimens.textXs,
+                    color = mutedColor.copy(alpha = 0.7f)
+                )
+                Text(
+                    "Tun & PaMa AG",
+                    fontSize = exemptDimens.textXs,
+                    color = mutedColor.copy(alpha = 0.6f)
+                )
             }
         }
     }
@@ -399,7 +447,28 @@ fun SettingsScreen(
             onOpened = { onSecurityCenterOpened(securityReport.toEventDetail()) }
         )
     }
+}
 
+@Composable
+private fun SettingsIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    isDark: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = if (isDark) 0.18f else 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
+        )
+    }
 }
 
 @Composable
@@ -414,26 +483,40 @@ private fun SettingsGroup(
         Text(
             text = title,
             fontSize = dimens.textSm,
-            fontWeight = LaClaveBoldWeight,
+            fontWeight = FontWeight.SemiBold,
             color = titleColor,
-            modifier = Modifier.padding(bottom = 10.dp)
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
-        val border = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5)
+        val border = if (isDark) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        } else {
+            Color(0xFFE5E5E5).copy(alpha = 0.85f)
+        }
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = if (isDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, border, RoundedCornerShape(20.dp))
+                .border(0.75.dp, border, RoundedCornerShape(20.dp))
         ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp), content = content)
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                content = content
+            )
         }
     }
 }
 
 @Composable
 private fun SettingsDivider(isDark: Boolean) {
-    HorizontalDivider(color = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE5E5E5))
+    HorizontalDivider(
+        color = if (isDark) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        } else {
+            Color(0xFFE5E5E5).copy(alpha = 0.7f)
+        },
+        modifier = Modifier.padding(start = 47.dp)
+    )
 }
 
 @Composable
@@ -444,7 +527,7 @@ private fun SettingSwitchRow(
     subtitle: String? = null,
     checked: Boolean,
     isDark: Boolean,
-    verticalPadding: androidx.compose.ui.unit.Dp = 15.dp,
+    verticalPadding: androidx.compose.ui.unit.Dp = 14.dp,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
@@ -461,15 +544,10 @@ private fun SettingSwitchRow(
                 .weight(1f)
                 .padding(end = 12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = resolvedTint,
-                modifier = Modifier.size(dimens.iconBase)
-            )
-            Spacer(Modifier.width(15.dp))
+            SettingsIconBadge(icon = icon, tint = resolvedTint, isDark = isDark)
+            Spacer(Modifier.width(13.dp))
             Column {
-                Text(title, fontSize = dimens.textBase, fontWeight = LaClaveBoldWeight)
+                Text(title, fontSize = dimens.textBase, fontWeight = FontWeight.SemiBold)
                 if (subtitle != null) {
                     Text(subtitle, fontSize = dimens.textXs, color = subtitleColor)
                 }
@@ -491,6 +569,8 @@ private fun SettingActionRow(
     title: String,
     subtitle: String,
     isDark: Boolean,
+    trailingBadgeText: String? = null,
+    trailingBadgeColor: Color? = null,
     onClick: () -> Unit
 ) {
     val dimens = LocalLaClaveDimens.current
@@ -500,19 +580,37 @@ private fun SettingActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .jellyClickable(onClick = onClick)
-            .padding(vertical = 15.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = resolvedTint,
-            modifier = Modifier.size(dimens.iconBase)
-        )
-        Spacer(Modifier.width(15.dp))
-        Column {
-            Text(title, fontSize = dimens.textBase, fontWeight = LaClaveBoldWeight)
+        SettingsIconBadge(icon = icon, tint = resolvedTint, isDark = isDark)
+        Spacer(Modifier.width(13.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = dimens.textBase, fontWeight = FontWeight.SemiBold)
             Text(subtitle, fontSize = dimens.textXs, color = subtitleColor)
         }
+        if (trailingBadgeText != null && trailingBadgeColor != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(trailingBadgeColor.copy(alpha = if (isDark) 0.18f else 0.12f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = trailingBadgeText,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = trailingBadgeColor
+                )
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = subtitleColor.copy(alpha = 0.65f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

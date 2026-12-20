@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -277,6 +279,8 @@ private fun Modifier.totpGlassFieldShadow(shape: Shape): Modifier {
 @Composable
 fun TotpSection(
     items: List<TotpItem>,
+    plaintextDisplay: Boolean = false,
+    copyRequiresAuth: Boolean = true,
     onSaveTotp: (PassNoteDto) -> Unit,
     onToggleFavorite: (TotpItem) -> Unit,
     onDeleteTotp: (Long) -> Unit,
@@ -286,7 +290,10 @@ fun TotpSection(
     var favoritesOnly by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var sortMode by remember { mutableStateOf(0) } // 0 名称 1 最近使用 2 添加时间
+    // 长按条目打开的操作面板（编辑/删除等）；点击不再弹详情页
     var detailId by remember { mutableStateOf<Long?>(null) }
+    // 明文显示开启时点小眼睛临时隐藏的条目
+    var hiddenIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var editor by remember { mutableStateOf<TotpEditorState?>(null) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // 验证码默认遮蔽：验证指纹/锁屏后显示 30 秒（id -> 显示截止时间）
@@ -405,12 +412,20 @@ fun TotpSection(
                         TotpCard(
                             item = item,
                             nowMs = nowMs,
-                            revealed = nowMs < (revealedUntil[item.id] ?: 0L),
+                            revealed = (plaintextDisplay && item.id !in hiddenIds) ||
+                                nowMs < (revealedUntil[item.id] ?: 0L),
+                            plaintextDisplay = plaintextDisplay,
+                            copyRequiresAuth = copyRequiresAuth,
                             onReveal = {
                                 revealedUntil = revealedUntil +
                                     (item.id to System.currentTimeMillis() + 30_000L)
                             },
-                            onClick = { detailId = item.id },
+                            onHide = {
+                                revealedUntil = revealedUntil - item.id
+                                if (plaintextDisplay) hiddenIds = hiddenIds + item.id
+                            },
+                            onShowAgain = { hiddenIds = hiddenIds - item.id },
+                            onLongClick = { detailId = item.id },
                             onToggleFavorite = { onToggleFavorite(item) },
                             onCopyCode = { code -> onCopyCode(item, code) }
                         )
@@ -514,7 +529,6 @@ fun TotpSection(
                 detailId = null
                 onDeleteTotp(item.id)
             },
-            onCopyCode = { code -> onCopyCode(item, code) },
             onNextCounter = {
                 onSaveTotp(
                     TotpLogic.toDto(
@@ -587,13 +601,18 @@ private fun TotpChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TotpCard(
     item: TotpItem,
     nowMs: Long,
     revealed: Boolean,
+    plaintextDisplay: Boolean,
+    copyRequiresAuth: Boolean,
     onReveal: () -> Unit,
-    onClick: () -> Unit,
+    onHide: () -> Unit,
+    onShowAgain: () -> Unit,
+    onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onCopyCode: (String) -> Unit,
     onNextCounter: () -> Unit = {}
@@ -604,10 +623,19 @@ private fun TotpCard(
     val expiring = remaining <= 5
     val sensitiveGate = rememberSensitiveGate()
 
+    fun copyCode() {
+        val current = code ?: return
+        if (copyRequiresAuth) {
+            sensitiveGate("复制验证码") { onCopyCode(current) }
+        } else {
+            onCopyCode(current)
+        }
+    }
     Box(
         modifier = Modifier.fillMaxWidth()
             .totpGlass()
-            .clickable(onClick = onClick)
+            // 点击条目不弹详情；长按打开编辑/删除等操作面板
+            .combinedClickable(onClick = {}, onLongClick = onLongClick)
     ) {
         TotpGlassTopHighlight()
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -664,6 +692,7 @@ private fun TotpCard(
                         MaterialTheme.colorScheme.onSurface
                     },
                     modifier = Modifier.weight(1f)
+                        .clickable(enabled = code != null) { copyCode() }
                 )
                 Text(
                     "${remaining}s",
@@ -675,10 +704,10 @@ private fun TotpCard(
                 if (code != null) {
                     IconButton(
                         onClick = {
-                            if (revealed) {
-                                // 隐藏不需要验证（提前结束显示窗口）
-                            } else {
-                                sensitiveGate("查看验证码") { onReveal() }
+                            when {
+                                revealed -> onHide()
+                                plaintextDisplay -> onShowAgain()
+                                else -> sensitiveGate("查看验证码") { onReveal() }
                             }
                         },
                         modifier = Modifier.size(40.dp)
@@ -686,19 +715,17 @@ private fun TotpCard(
                         Icon(
                             if (revealed) Icons.Rounded.VisibilityOff
                             else Icons.Rounded.Visibility,
-                            contentDescription = if (revealed) "验证码显示中" else "验证后查看验证码",
+                            contentDescription = if (revealed) "隐藏验证码" else "查看验证码",
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(
-                        onClick = {
-                            sensitiveGate("复制验证码") { onCopyCode(code) }
-                        },
+                        onClick = { copyCode() },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             Icons.Rounded.ContentCopy,
-                            contentDescription = "验证后复制验证码",
+                            contentDescription = "复制验证码",
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -764,14 +791,9 @@ private fun TotpDetailSheet(
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onCopyCode: (String) -> Unit,
     onNextCounter: () -> Unit = {}
 ) {
-    val code = remember(item, nowMs / 1000L) { TotpLogic.codeAt(item, nowMs) }
-    val remaining = TotpLogic.remainingSeconds(item.payload.periodSeconds, nowMs)
-    val fraction = TotpLogic.remainingFraction(item.payload.periodSeconds, nowMs)
-    var revealed by remember(item.id) { mutableStateOf(false) }
-    val sensitiveGate = rememberSensitiveGate()
+    // 长按操作面板：只放信息与编辑/删除，不再显示验证码（点验证码复制、点小眼睛看明文）
 
     TopSheet(onDismissRequest = onDismiss) {
         Column(
@@ -807,42 +829,12 @@ private fun TotpDetailSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .totpGlass(shadowElevation = 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-            ) {
-                Text(
-                    text = when {
-                        code == null -> "密钥无效"
-                    revealed -> TotpLogic.formatCode(code)
-                    else -> "••• •••"
-                },
-                fontSize = 40.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = if (remaining <= 5) Color(0xFFFF3B30) else Color(0xFF0A84FF),
-                trackColor = Color(0xFF0A84FF).copy(alpha = 0.15f)
-            )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
-                "${remaining} 秒后刷新 · ${item.algorithm.key} · " +
-                    "${item.payload.digits} 位 · 周期 ${item.payload.periodSeconds} 秒",
+                "${item.algorithm.key} · ${item.payload.digits} 位 · 周期 ${item.payload.periodSeconds} 秒",
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            }
             if (item.payload.note.isNotBlank()) {
                 Spacer(Modifier.height(14.dp))
                 Text("备注", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -857,50 +849,6 @@ private fun TotpDetailSheet(
                 )
             }
             Spacer(Modifier.height(22.dp))
-            if (code != null) {
-                if (!revealed) {
-                    Button(
-                        onClick = {
-                            sensitiveGate("查看验证码") { revealed = true }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            Icons.Rounded.Visibility,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.size(6.dp))
-                        Text("验证后查看验证码")
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-                Button(
-                    onClick = {
-                        sensitiveGate("复制验证码") { onCopyCode(code) }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        Icons.Rounded.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text("复制验证码")
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "复制的内容将在 60 秒后自动从剪贴板清除",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(14.dp))
-            }
             if (item.payload.type.equals("HOTP", ignoreCase = true)) {
                 Button(
                     onClick = onNextCounter,

@@ -74,6 +74,7 @@ import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import com.ricardo.mengfuqiao.data.vault.TotpPayload
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.components.TopSheet
+import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 import kotlinx.coroutines.delay
 
 /**
@@ -583,6 +584,8 @@ private fun TotpEditorSheet(
     }
     var uriInput by remember(editorKey) { mutableStateOf("") }
     var secretVisible by remember(editorKey) { mutableStateOf(false) }
+    // 显示 TOTP 密钥的二次验证门控；动态码复制时效短，不验证
+    val sensitiveGate = rememberSensitiveGate()
     var errorText by remember(editorKey) { mutableStateOf<String?>(null) }
     var duplicateWarned by remember(editorKey) { mutableStateOf(false) }
 
@@ -685,7 +688,15 @@ private fun TotpEditorSheet(
                     PasswordVisualTransformation()
                 },
                 trailingIcon = {
-                    IconButton(onClick = { secretVisible = !secretVisible }) {
+                    IconButton(
+                        onClick = {
+                            if (secretVisible) {
+                                secretVisible = false
+                            } else {
+                                sensitiveGate("查看密钥") { secretVisible = true }
+                            }
+                        }
+                    ) {
                         Icon(
                             if (secretVisible) Icons.Rounded.VisibilityOff
                             else Icons.Rounded.Visibility,

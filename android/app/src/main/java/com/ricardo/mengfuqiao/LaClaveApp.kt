@@ -20,7 +20,7 @@ class LaClaveApp : Application() {
     }
 
     val vaultRepo: VaultRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        VaultRepository(database.vaultDao(), database.vaultEntryUriDao(), database)
+        VaultRepository(database.vaultDao(), database)
     }
 
 

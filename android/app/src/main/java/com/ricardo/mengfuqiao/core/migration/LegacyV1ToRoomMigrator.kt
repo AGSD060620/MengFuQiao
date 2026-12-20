@@ -26,10 +26,11 @@ sealed interface MigrationOutcome {
  * 2. 写入 Room 加密表与 DataStore 后，重新解包 DEK 回读解密全库并核对 SHA-256
  * 3. 100% 吻合后才标定完成并擦除旧键；任何失败绝不清理原存储
  *
- * 阶段3 说明：此处旧 KEK 解封/首次生成路径保留——迁移与全新安装时主密码尚不存在，
- * DEK 只能暂存于 DataStore key_wrap。迁移/生成完成后由主应用走 bootstrap：
- * 指纹/锁屏认证 → 强制设置主密码 → 清除 key_wrap 并删除旧 KEK。
- * 主密码就绪后本引擎不再运行（migration done 标记），旧路径随之彻底消除。
+ * 认证方式调整说明：旧数据迁移（v1 明文 / v2 加密）仍需旧 KEK 解封/生成 DEK，
+ * 暂存于 DataStore key_wrap，之后由主应用走一次性过渡：指纹/锁屏认证 →
+ * v2 设备包裹 → 清除 key_wrap 并删除旧 KEK。
+ * 全新安装不再预生成 DEK/key_wrap：首次解锁时经指纹/锁屏认证生成 DEK 并
+ * v2 包裹；也不再 replaceAllData 清空现有条目，避免 prefs 丢失时误删数据。
  */
 object LegacyV1ToRoomMigrator {
 
@@ -77,16 +78,16 @@ object LegacyV1ToRoomMigrator {
                         originLabel = "v1.1.1_v1"
                     }
                     LegacyVaultSource.None -> {
-                        sourceNotes = emptyList()
-                        val existingWrap = prefsRepo.getKeyWrap()
-                        if (existingWrap != null) {
-                            prefsRepo.markNativeMigrationDone()
-                            return@withContext MigrationOutcome.AlreadyMigrated
+                        // 全新安装：不预生成 DEK、不写 key_wrap、不清空条目。
+                        // 首次解锁经指纹/锁屏认证生成 DEK 并 v2 包裹；
+                        // 若已有 key_wrap（旧 bootstrap 未完成）则走存量过渡。
+                        prefsRepo.importLegacyPrefs(legacyPrefs)
+                        prefsRepo.markNativeMigrationDone()
+                        return@withContext if (prefsRepo.getKeyWrap() != null) {
+                            MigrationOutcome.AlreadyMigrated
+                        } else {
+                            MigrationOutcome.FreshInitialized
                         }
-                        val wrapped = KeystoreEnvelopeManager.generateAndWrapDek()
-                        dekBytes = wrapped.dekBytes
-                        keyWrap = KeyWrapInfoDto(wrapped.type, wrapped.wrappedDekBase64, wrapped.wrapIvBase64)
-                        originLabel = "fresh"
                     }
                 }
 

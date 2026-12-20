@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -30,8 +32,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -129,11 +133,60 @@ fun LaClaveRootScreen(
         fontSizeMode = state.settings.fontSizeMode
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            // 根背景：极淡纵向渐变 + 两团低透明度光晕，衬托各页磨砂玻璃
+            // （导航栏/设置分组/编辑器面板）的半透明底，克制不抢内容。
+            val rootBackgroundBrush = if (isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF262626),
+                        Color(0xFF212121),
+                        Color(0xFF171717)
+                    )
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White,
+                        Color(0xFFF7F7F8),
+                        Color(0xFFF1F1F1)
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(rootBackgroundBrush)
             ) {
+            // 右上光晕（品牌青绿，极淡）
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 140.dp, y = (-160).dp)
+                    .size(420.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF10A37F).copy(alpha = if (isDark) 0.07f else 0.045f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // 左下光晕（冷蓝，极淡，与右上平衡）
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-160).dp, y = 140.dp)
+                    .size(460.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF007AFF).copy(alpha = if (isDark) 0.05f else 0.035f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()

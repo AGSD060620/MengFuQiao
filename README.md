@@ -2,7 +2,7 @@
 
 本地离线密码与数字保险库管理器。所有数据只存在你的手机上，纯本地、零网络、端到端本地加密。
 
-**最新版本：v2.1.0** · [下载 APK](https://github.com/AGSD060620/MengFuQiao/releases/latest)
+**最新版本：v2.1.1** · [下载 APK](https://github.com/AGSD060620/MengFuQiao/releases/latest)
 
 ## 功能
 
@@ -27,6 +27,8 @@
 ## 下载安装
 
 到 [Releases](https://github.com/AGSD060620/MengFuQiao/releases) 下载最新 APK 安装即可（Android 7.0+）。首次打开用指纹或锁屏密码解锁即可开始添加。
+
+> v2.1.1 起使用固定签名。v2.1.0 及更早版本签名逐版不同，升级到 v2.1.1 时若提示包名/签名冲突，请先在旧版导出加密备份，卸载旧版后安装 v2.1.1 再导入备份；此后版本可直接覆盖安装，数据保留。
 
 ## 自行编译
 

@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -230,7 +231,7 @@ private fun Modifier.pwGlassChip(selected: Boolean, selectedColor: Color): Modif
 
 /** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
 @Composable
-private fun pwGlassFieldColors() {
+private fun pwGlassFieldColors(): TextFieldColors {
     val isDark = LocalIsDarkTheme.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)

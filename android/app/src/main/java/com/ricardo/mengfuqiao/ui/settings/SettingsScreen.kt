@@ -413,6 +413,34 @@ fun SettingsScreen(
                 onCheckedChange = { v -> onUpdateSettings { it.copy(allowPasswordCopy = v) } }
             )
             SettingsDivider(isDark)
+            SettingSwitchRow(
+                icon = if (settings.totpPlaintextDisplay) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                iconTint = Color(0xFF0A84FF),
+                title = "动态验证码明文显示",
+                subtitle = if (settings.totpPlaintextDisplay) {
+                    "已开启：验证码直接明文显示，不用验证。风险：拿到已解锁手机或旁人瞄屏即可看到验证码"
+                } else {
+                    "验证码默认遮蔽，点小眼睛验证指纹/锁屏后显示"
+                },
+                checked = settings.totpPlaintextDisplay,
+                isDark = isDark,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(totpPlaintextDisplay = v) } }
+            )
+            SettingsDivider(isDark)
+            SettingSwitchRow(
+                icon = Icons.Rounded.ContentCopy,
+                iconTint = Color(0xFF0A84FF),
+                title = "复制验证码需验证",
+                subtitle = if (settings.totpCopyRequiresAuth) {
+                    "点验证码复制前需验证指纹或锁屏密码"
+                } else {
+                    "已关闭：点验证码直接复制。风险：拿到已解锁手机的人可直接复制验证码"
+                },
+                checked = settings.totpCopyRequiresAuth,
+                isDark = isDark,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(totpCopyRequiresAuth = v) } }
+            )
+            SettingsDivider(isDark)
             SettingActionRow(
                 icon = Icons.Rounded.Fingerprint,
                 iconTint = Color(0xFF007AFF),

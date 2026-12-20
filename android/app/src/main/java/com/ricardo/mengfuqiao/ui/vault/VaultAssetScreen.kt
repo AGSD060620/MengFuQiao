@@ -1,5 +1,7 @@
 package com.ricardo.mengfuqiao.ui.vault
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -153,7 +156,7 @@ fun VaultAssetScreen(
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Text(
-                    "保险库",
+                    "若梦",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -183,26 +186,29 @@ fun VaultAssetScreen(
                     VaultSection.TOTP to "动态密钥"
                 ).forEach { (target, label) ->
                     val selected = section == target
+                    val segBg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "vault_seg_bg"
+                    )
+                    val segFg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "vault_seg_fg"
+                    )
                     Box(
                         modifier = Modifier.weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else Color.Transparent
-                            )
+                            .background(segBg)
                             .clickable { section = target }
                             .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             label,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
+                            fontSize = 14.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = segFg
                         )
                     }
                 }
@@ -230,6 +236,12 @@ fun VaultAssetScreen(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = Color.Transparent
+                ),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             )
 
@@ -273,8 +285,8 @@ fun VaultAssetScreen(
                     onAction = { typeFilter = null; favoritesOnly = false }
                 )
                 else -> LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(visible, key = { it.id }) { asset ->

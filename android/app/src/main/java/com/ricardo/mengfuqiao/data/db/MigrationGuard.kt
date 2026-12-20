@@ -122,19 +122,6 @@ object MigrationGuard {
                     }
                 }
             }
-            runCatching {
-                db.rawQuery(
-                    "SELECT entryId, uriValue, uriHash FROM vault_entry_uris ORDER BY uriId ASC",
-                    null
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        for (i in 0 until c.columnCount) {
-                            digest.update((c.getString(i) ?: "<null>").toByteArray(Charsets.UTF_8))
-                            digest.update(0)
-                        }
-                    }
-                }
-            }
         }
         val hex = digest.digest().joinToString("") { "%02x".format(it) }
         return count to hex

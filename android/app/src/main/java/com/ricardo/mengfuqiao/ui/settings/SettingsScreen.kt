@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +68,124 @@ import com.ricardo.mengfuqiao.ui.theme.ExemptLargeOnlyFontScale
 import com.ricardo.mengfuqiao.ui.theme.LaClaveBoldWeight
 import com.ricardo.mengfuqiao.ui.theme.LocalLaClaveDimens
 import com.ricardo.mengfuqiao.ui.theme.adaptAccentColor
+
+/**
+ * 与底部液态玻璃导航栏（LiquidGlassTabBar）同一套磨砂玻璃配方，
+ * 供设置页、设置弹窗与安全中心共用：半透明上亮下沉渐变底 +
+ * 顶部高光渐变描边 + 内侧高光线 + 柔和投影。深浅色分别调透明度，
+ * 底色透明度克制，保证文字可读。
+ */
+internal fun glassPanelBrush(isDark: Boolean): Brush = if (isDark) {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF454545).copy(alpha = 0.62f),
+            Color(0xFF333333).copy(alpha = 0.55f),
+            Color(0xFF262626).copy(alpha = 0.60f)
+        )
+    )
+} else {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.78f),
+            Color.White.copy(alpha = 0.55f),
+            Color(0xFFF1F1F1).copy(alpha = 0.62f)
+        )
+    )
+}
+
+/** 玻璃边缘描边：顶部一条高光，向下迅速衰减（同导航栏 edgeBrush）。 */
+internal fun glassEdgeBrush(isDark: Boolean): Brush = Brush.verticalGradient(
+    colors = if (isDark) {
+        listOf(
+            Color.White.copy(alpha = 0.38f),
+            Color.White.copy(alpha = 0.10f),
+            Color.White.copy(alpha = 0.04f)
+        )
+    } else {
+        listOf(
+            Color.White.copy(alpha = 0.95f),
+            Color(0xFF0D0D0D).copy(alpha = 0.06f),
+            Color(0xFF0D0D0D).copy(alpha = 0.10f)
+        )
+    }
+)
+
+/** 贴在顶边内侧的一道细高光线（同导航栏 innerHighlightBrush）。 */
+internal fun glassHighlightBrush(isDark: Boolean): Brush = Brush.horizontalGradient(
+    colors = listOf(
+        Color.Transparent,
+        Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
+        Color.Transparent
+    )
+)
+
+/** 实色按钮（强调色/中性灰）的玻璃化渐变：顶部提亮、底部微沉。 */
+internal fun glassButtonBrush(color: Color): Brush = Brush.verticalGradient(
+    colors = listOf(
+        lerp(color, Color.White, 0.16f),
+        color,
+        lerp(color, Color.Black, 0.07f)
+    )
+)
+
+/**
+ * 玻璃面板修饰链：柔和投影 + 裁剪 + 磨砂渐变底 + 高光渐变描边。
+ * 内侧高光线需在内容层用 [GlassTopHighlight] 叠加（Box 顶边）。
+ */
+/**
+ * 弹窗等不透明底面上的玻璃卡底：比 [glassPanelBrush] 更实，
+ * 保证在白色/深灰弹窗面上仍能读出层次且文字可读。
+ */
+internal fun glassCardBrush(isDark: Boolean): Brush = if (isDark) {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.16f),
+            Color.White.copy(alpha = 0.09f),
+            Color.White.copy(alpha = 0.07f)
+        )
+    )
+} else {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.92f),
+            Color(0xFFF7F7F8).copy(alpha = 0.88f),
+            Color(0xFFF1F1F1).copy(alpha = 0.90f)
+        )
+    )
+}
+
+internal fun Modifier.glassPanel(
+    isDark: Boolean,
+    shape: Shape,
+    elevation: androidx.compose.ui.unit.Dp = 12.dp,
+    brush: Brush = glassPanelBrush(isDark)
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+    )
+    .clip(shape)
+    .background(brush)
+    .border(width = 1.dp, brush = glassEdgeBrush(isDark), shape = shape)
+
+/** 面板顶边内侧高光线，放在面板 Box 内 align TopCenter 处。 */
+@Composable
+internal fun GlassTopHighlight(
+    isDark: Boolean,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 24.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = horizontalPadding)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(glassHighlightBrush(isDark))
+    )
+}
 
 @Composable
 fun SettingsScreen(
@@ -517,11 +638,29 @@ private fun SettingsIconBadge(
     tint: Color,
     isDark: Boolean
 ) {
+    val badgeShape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = if (isDark) 0.18f else 0.12f)),
+            .clip(badgeShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        tint.copy(alpha = if (isDark) 0.26f else 0.18f),
+                        tint.copy(alpha = if (isDark) 0.14f else 0.09f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (isDark) 0.28f else 0.65f),
+                        tint.copy(alpha = if (isDark) 0.22f else 0.16f)
+                    )
+                ),
+                shape = badgeShape
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -549,18 +688,16 @@ private fun SettingsGroup(
             color = titleColor,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
-        val border = if (isDark) {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        } else {
-            Color(0xFFE5E5E5).copy(alpha = 0.85f)
-        }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (isDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        val groupShape = RoundedCornerShape(24.dp)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(0.75.dp, border, RoundedCornerShape(20.dp))
+                .glassPanel(isDark = isDark, shape = groupShape)
         ) {
+            GlassTopHighlight(
+                isDark = isDark,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 content = content
@@ -573,9 +710,9 @@ private fun SettingsGroup(
 private fun SettingsDivider(isDark: Boolean) {
     HorizontalDivider(
         color = if (isDark) {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            Color.White.copy(alpha = 0.09f)
         } else {
-            Color(0xFFE5E5E5).copy(alpha = 0.7f)
+            Color(0xFF0D0D0D).copy(alpha = 0.07f)
         },
         modifier = Modifier.padding(start = 47.dp)
     )
@@ -656,7 +793,24 @@ private fun SettingActionRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(trailingBadgeColor.copy(alpha = if (isDark) 0.18f else 0.12f))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                trailingBadgeColor.copy(alpha = if (isDark) 0.26f else 0.18f),
+                                trailingBadgeColor.copy(alpha = if (isDark) 0.15f else 0.10f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isDark) 0.30f else 0.70f),
+                                trailingBadgeColor.copy(alpha = if (isDark) 0.25f else 0.18f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(999.dp)
+                    )
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Text(

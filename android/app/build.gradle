@@ -88,3 +88,17 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }
+
+// TEMP DIAGNOSTIC (remove after CI error is known)
+gradle.buildFinished { result ->
+    if (result.failure != null) {
+        def msg = result.failure.toString().replace('\n', ' | ').take(3000)
+        println "::error title=BUILDFAIL::${msg}"
+        def cause = result.failure.cause
+        while (cause != null) {
+            def cmsg = cause.toString().replace('\n', ' | ').take(3000)
+            println "::error title=CAUSE::${cmsg}"
+            cause = cause.cause
+        }
+    }
+}

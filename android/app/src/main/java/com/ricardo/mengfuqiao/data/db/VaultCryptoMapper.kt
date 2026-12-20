@@ -87,9 +87,16 @@ object VaultCryptoMapper {
             },
             // 自定义图标图片优先；无自定义时把稳定图标编号加密存入同一列，
             // 不新增明文列、不泄露品牌信息，备份 DTO 则直接带 iconId
-            iconEnc = if (isAsset) null else (note.iconBase64
-                ?: note.iconId?.let { "mfq-icon-id:$it" })?.let {
-                encryptField(dekBytes, it, aad("iconEnc"))
+            // 资产（totp 等）顶层图标同样落盘：此前资产 iconEnc 写 null，
+            // 回读后 iconId/iconBase64 丢失，Stratum 合并导入的规范哈希
+            // 校验必然不一致而回滚（v2.1.0 真机问题）。
+            iconEnc = if (keepExistingAsset) {
+                existing!!.iconEnc
+            } else {
+                (note.iconBase64
+                    ?: note.iconId?.let { "mfq-icon-id:$it" })?.let {
+                    encryptField(dekBytes, it, aad("iconEnc"))
+                }
             },
             createdAt = existing?.createdAt
                 ?: note.createdAt.takeIf { it > 0L }
@@ -197,15 +204,39 @@ object VaultCryptoMapper {
             .map {
                 it.copy(
                     category = it.category.ifBlank { "未分类" },
+                    // 与落盘映射对齐的归一化：资产的 account/password/extra/
+                    // groupId 不落盘（内容在 payload），payload 为空时落盘
+                    // 默认值，schemaVersion 至少为 1；否则导入前哈希与
+                    // 回读哈希不一致，恢复校验误报回滚。
+                    account = if (it.itemType == "login") it.account else "",
+                    password = if (it.itemType == "login") it.password else null,
+                    extra = if (it.itemType == "login") it.extra else null,
+                    groupId = if (it.itemType == "login") it.groupId else null,
+                    payloadJson = if (it.itemType == "login") {
+                        null
+                    } else {
+                        it.payloadJson ?: "{\"fields\":[]}"
+                    },
+                    schemaVersion = it.schemaVersion.coerceAtLeast(1),
                     // 规范哈希只校验内容一致性：归一化收藏/最近使用/创建时间等易变元数据
                     isFavorite = false,
                     lastUsedAt = 0L,
                     createdAt = 0L,
                     tags = it.tags.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
-                        .distinct().sorted(),
+                        .distinctBy { t -> t.lowercase() }.sorted(),
                     // 历史行 id 为本地分配，规范哈希只校验密码与变更时间
-                    passwordHistory = it.passwordHistory
+                    passwordHistory = (if (it.itemType == "login") {
+                        it.passwordHistory
+                    } else {
+                        emptyList()
+                    })
                         .map { h -> h.copy(id = 0L) }
+                        .sortedWith(
+                            compareByDescending<com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto> {
+                                h -> h.changedAt
+                            }.thenBy { h -> h.password }
+                        )
+                        .take(20)
                         .sortedWith(
                             compareByDescending<com.ricardo.mengfuqiao.core.crypto.PasswordHistoryDto> {
                                 h -> h.changedAt

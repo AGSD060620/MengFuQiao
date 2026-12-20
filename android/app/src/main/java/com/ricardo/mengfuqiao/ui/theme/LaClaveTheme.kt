@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -35,10 +34,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.ricardo.mengfuqiao.R
-
-// 仅包含 Regular 字重，配合 FontWeight.Normal 防止 Android 合成发虚假粗体
-val PacificoFontFamily = FontFamily(Font(R.font.pacifico_regular, weight = FontWeight.Normal))
 
 // 统一对齐原版 CSS fontWeight: 'bold' (700)
 val LaClaveBoldWeight = FontWeight.Bold

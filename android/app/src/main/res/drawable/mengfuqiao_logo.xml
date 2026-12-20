@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 梦浮桥线条 logo：圆形钥匙孔 + 弧线桥面 + 梯形桥墩（白线，深色底用） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="132dp"
+    android:height="92dp"
+    android:viewportWidth="132"
+    android:viewportHeight="92">
+    <path
+        android:pathData="M66,9.5 a14.5,14.5 0 1,0 0.01,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M55,37 L47,74 Q46.5,79 52,79 L80,79 Q85.5,79 85,74 L77,37"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M5,72 Q66,42 127,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+</vector>

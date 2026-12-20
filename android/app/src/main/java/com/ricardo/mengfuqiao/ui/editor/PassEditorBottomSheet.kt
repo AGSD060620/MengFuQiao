@@ -5,18 +5,9 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,8 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -78,9 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -101,7 +88,6 @@ import com.ricardo.mengfuqiao.ui.theme.LocalFontSizeMode
 import com.ricardo.mengfuqiao.ui.theme.LocalLaClaveDimens
 import com.ricardo.mengfuqiao.ui.theme.onAccentColor
 import com.ricardo.mengfuqiao.ui.theme.parseHexColor
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -119,23 +105,17 @@ fun PassEditorDrawer(
     isSearchDrawerHidden: Boolean,
     isDark: Boolean,
     editingNote: PassNoteDto?,
-    editorUris: List<String>,
     editorDraft: EditorDraft?,
-    isAutofillConfigOpen: Boolean,
-    magneticTopDrawerBottomPx: Float?,
     allNotes: List<PassNoteDto>,
     categoryNames: List<String> = emptyList(),
     onOpenNew: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (PassNoteDto) -> Unit,
     onRequestDelete: (Long) -> Unit,
-    onOpenAutofillBinding: (accentHex: String) -> Unit,
     onDraftChange: (EditorDraft) -> Unit,
-    onBaseSunkTopMeasured: (Float) -> Unit,
     onShowAlert: (String) -> Unit
 ) {
     val density = LocalDensity.current
-    val focusManager = LocalFocusManager.current
     val dimens = LocalLaClaveDimens.current
     val fontMode = LocalFontSizeMode.current
     val scope = rememberCoroutineScope()
@@ -158,9 +138,6 @@ fun PassEditorDrawer(
     }
 
     var cachedEditingId by remember { mutableStateOf<Long?>(null) }
-    var cachedUris by remember { mutableStateOf<List<String>>(emptyList()) }
-    var displayedUris by remember { mutableStateOf<List<String>>(emptyList()) }
-    var wasAutofillConfigOpen by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("银行") }
     var isCustomCategory by remember { mutableStateOf(false) }
@@ -248,27 +225,6 @@ fun PassEditorDrawer(
             catMenuExpanded = false
         }
     }
-    LaunchedEffect(isOpen, editorUris) {
-        if (isOpen) {
-            cachedUris = editorUris
-            if (!isAutofillConfigOpen && !wasAutofillConfigOpen) {
-                displayedUris = editorUris
-            }
-        }
-    }
-    LaunchedEffect(isAutofillConfigOpen) {
-        if (isAutofillConfigOpen) {
-            wasAutofillConfigOpen = true
-            focusManager.clearFocus(force = true)
-            catMenuExpanded = false
-        } else if (wasAutofillConfigOpen) {
-            // 配置面板开始收回后在编辑抽屉回位收尾瞬间同步铭牌，保证缩扩与新配色淡入干脆跟手
-            delay(170L)
-            wasAutofillConfigOpen = false
-            displayedUris = cachedUris
-        }
-    }
-
     val activeCatName = if (isCustomCategory) customCategoryName.trim() else selectedCategory
     val boundColorHex = categoryColorMap[activeCatName]
     val disabledPaletteColors = remember(boundColorHex, usedColors, activeCatName, allNotes) {
@@ -280,16 +236,9 @@ fun PassEditorDrawer(
     }
     val activeAccent = parseHexColor(selectedColorHex, isDark = isDark)
 
-    var containerTopInRootPx by remember { mutableStateOf(0f) }
-    var surfaceTopInRootPx by remember { mutableStateOf(0f) }
-    var titleRowBottomInDrawerPx by remember { mutableStateOf(0f) }
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                containerTopInRootPx = coords.positionInRoot().y
-            }
             .zIndex(30f)
     ) {
         val fullHeightPx = with(density) { maxHeight.toPx() }
@@ -300,62 +249,21 @@ fun PassEditorDrawer(
         }
         val collapsedVisiblePx = handleHeightPx + navBarBottomPx.coerceAtMost(with(density) { 20.dp.toPx() })
         val collapsedOffsetPx = -fullHeightPx
-        val measuredSunkOffsetPx = if (titleRowBottomInDrawerPx > 0f) {
-            (fullHeightPx - titleRowBottomInDrawerPx - navBarBottomPx - with(density) { 10.dp.toPx() })
-                .coerceIn(fullHeightPx * 0.35f, fullHeightPx * 0.80f)
-        } else {
-            fullHeightPx * 0.65f
-        }
-        val isMagneticActive = isOpen && (isAutofillConfigOpen || magneticTopDrawerBottomPx != null)
-        val targetOffsetPx = when {
-            isMagneticActive && magneticTopDrawerBottomPx != null ->
-                (magneticTopDrawerBottomPx + with(density) { 14.dp.toPx() } - containerTopInRootPx)
-                    .coerceIn(openTopPx, measuredSunkOffsetPx)
-            isOpen -> openTopPx
-            isSearchDrawerHidden -> collapsedOffsetPx
-            else -> collapsedOffsetPx
-        }
+        val targetOffsetPx = if (isOpen) openTopPx else collapsedOffsetPx
 
         val offsetY = remember { Animatable(targetOffsetPx) }
         var isGestureDragging by remember { mutableStateOf(false) }
         var isProgrammaticTransition by remember { mutableStateOf(false) }
 
-        LaunchedEffect(isOpen, containerTopInRootPx, measuredSunkOffsetPx) {
-            if (isOpen) {
-                onBaseSunkTopMeasured(containerTopInRootPx + measuredSunkOffsetPx)
-            }
-        }
-
-        // 顶部配置抽屉存在期间由其可视底边单源磁吸驱动，始终锁紧 14dp 间距
-        LaunchedEffect(isMagneticActive, targetOffsetPx) {
-            if (isMagneticActive && !isGestureDragging) {
-                offsetY.snapTo(targetOffsetPx)
-            }
-        }
-
-        // 非人为销毁兜底：若配置抽屉已不存在于组合树，强制将主编辑抽屉回位至常规位置
-        LaunchedEffect(isOpen, isAutofillConfigOpen, magneticTopDrawerBottomPx) {
-            if (isOpen && isAutofillConfigOpen && magneticTopDrawerBottomPx == null) {
-                delay(480L)
-                if (!isGestureDragging) {
-                    isProgrammaticTransition = true
-                    offsetY.animateTo(openTopPx, animationSpec = spatialSpec)
-                    isProgrammaticTransition = false
-                }
-            }
-        }
-
-        LaunchedEffect(isOpen, isSearchDrawerHidden, isMagneticActive) {
-            if (!isMagneticActive) {
-                isProgrammaticTransition = true
-                offsetY.animateTo(targetOffsetPx, animationSpec = spatialSpec)
-                isProgrammaticTransition = false
-            }
+        LaunchedEffect(isOpen, isSearchDrawerHidden) {
+            isProgrammaticTransition = true
+            offsetY.animateTo(targetOffsetPx, animationSpec = spatialSpec)
+            isProgrammaticTransition = false
         }
 
         // 视口尺寸因键盘弹出/收起变化时直接吸附，杜绝抽屉内容闪现再变空白
         LaunchedEffect(collapsedOffsetPx, fullHeightPx) {
-            if (!isGestureDragging && !isProgrammaticTransition && !isMagneticActive) {
+            if (!isGestureDragging && !isProgrammaticTransition) {
                 offsetY.snapTo(targetOffsetPx)
             }
         }
@@ -388,11 +296,7 @@ fun PassEditorDrawer(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { coords ->
-                        surfaceTopInRootPx = coords.positionInRoot().y
-                    }
+                modifier = Modifier.fillMaxSize()
             ) {
                 // 顶部物理拉出双横线把手区 (手势跟随 + 渐近有界越界回弹 + iOS 阻尼比 1.0 带速度弹簧)
                 val velocityTracker = remember { VelocityTracker() }
@@ -401,8 +305,7 @@ fun PassEditorDrawer(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pointerInput(isOpen, isAutofillConfigOpen, fullHeightPx, collapsedOffsetPx) {
-                            if (isAutofillConfigOpen) return@pointerInput
+                        .pointerInput(isOpen, fullHeightPx, collapsedOffsetPx) {
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     isGestureDragging = true
@@ -464,7 +367,7 @@ fun PassEditorDrawer(
                             )
                         }
                         .clickable(
-                            enabled = !isOpen && !isAutofillConfigOpen,
+                            enabled = !isOpen,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onOpenNew() }
@@ -499,7 +402,6 @@ fun PassEditorDrawer(
                                     .graphicsLayer { alpha = drawerContentAlpha }
                             ) {
                             val headerDimens = LocalLaClaveDimens.current
-                            val isAutofillConfigured = displayedUris.isNotEmpty()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -548,63 +450,6 @@ fun PassEditorDrawer(
                                         }
                                     }
                                 }
-
-                                val targetBadgeBg = when {
-                                    isAutofillConfigured -> activeAccent.copy(alpha = if (isDark) 0.18f else 0.14f)
-                                    isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    else -> Color(0xFFF4F4F4)
-                                }
-                                val targetBadgeFg = if (isAutofillConfigured) activeAccent else mutedColor
-                                val badgeBg by animateColorAsState(
-                                    targetValue = targetBadgeBg,
-                                    animationSpec = tween(220),
-                                    label = "autofill_badge_bg"
-                                )
-                                val badgeFg by animateColorAsState(
-                                    targetValue = targetBadgeFg,
-                                    animationSpec = tween(220),
-                                    label = "autofill_badge_fg"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(badgeBg)
-                                        .jellyClickable(enabled = !isAutofillConfigOpen) {
-                                            onOpenAutofillBinding(selectedColorHex)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AnimatedContent(
-                                        targetState = isAutofillConfigured,
-                                        transitionSpec = {
-                                            (fadeIn(tween(180)) togetherWith fadeOut(tween(110))).using(
-                                                SizeTransform(clip = false) { _, _ ->
-                                                    tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                                                }
-                                            )
-                                        },
-                                        label = "autofill_badge_content"
-                                    ) { configured ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = if (configured) Icons.Rounded.Link else Icons.Rounded.LinkOff,
-                                                contentDescription = null,
-                                                tint = badgeFg,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = if (configured) "自动填充" else "配置自动填充",
-                                                fontSize = headerDimens.textSm,
-                                                fontWeight = LaClaveBoldWeight,
-                                                color = badgeFg,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                         HorizontalDivider(color = dividerColor)
@@ -630,14 +475,7 @@ fun PassEditorDrawer(
                         var titleBoxHeightPx by remember { mutableIntStateOf(0) }
                         val syncedFieldHeightDp = if (titleBoxHeightPx > 0) with(density) { titleBoxHeightPx.toDp() } else 46.dp
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coords ->
-                                    val bottomInDrawer = (coords.positionInRoot().y + coords.size.height) - surfaceTopInRootPx
-                                    if (bottomInDrawer > 0f && !isAutofillConfigOpen) {
-                                        titleRowBottomInDrawerPx = bottomInDrawer
-                                    }
-                                },
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(15.dp)
                         ) {
                             Column(modifier = Modifier.weight(1.3f)) {
@@ -1125,7 +963,7 @@ fun PassEditorDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .then(if (!isAutofillConfigOpen) Modifier.imePadding() else Modifier)
+                            .imePadding()
                             .padding(horizontal = 25.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
@@ -1166,7 +1004,6 @@ fun PassEditorDrawer(
                                         extra = extra.trim(),
                                         iconBase64 = iconBase64,
                                         updatedAt = System.currentTimeMillis(),
-                                        uris = cachedUris,
                                         isFavorite = isFavorite,
                                         lastUsedAt = editingNote?.lastUsedAt ?: 0L,
                                         createdAt = editingNote?.createdAt ?: 0L,
@@ -1187,21 +1024,6 @@ fun PassEditorDrawer(
                         }
                     }
                 }
-            }
-            if (isAutofillConfigOpen) {
-                // 配置抽屉展开期间彻底封锁原抽屉内部一切触控与编辑
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(10f)
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent().changes.forEach { it.consume() }
-                                }
-                            }
-                        }
-                )
             }
             }
         }

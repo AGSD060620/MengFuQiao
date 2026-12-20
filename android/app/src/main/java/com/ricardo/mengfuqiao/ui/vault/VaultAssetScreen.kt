@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -268,7 +269,7 @@ private fun Modifier.assetGlassChip(selected: Boolean, selectedColor: Color): Mo
 
 /** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
 @Composable
-private fun assetGlassFieldColors() {
+private fun assetGlassFieldColors(): TextFieldColors {
     val isDark = LocalIsDarkTheme.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)

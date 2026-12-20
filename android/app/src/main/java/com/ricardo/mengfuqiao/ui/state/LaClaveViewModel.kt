@@ -300,7 +300,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         return when (val route = DeviceAuthPolicy.decideUnlockRoute(
             state, deviceAvailable, legacyV1Available
         )) {
-            DeviceAuthRoute.DEVICE_CRYPTO -> {
+            DeviceUnlockRoute.DEVICE_CRYPTO -> {
                 val wrapped = meta?.wrappedDekByDevice
                 val iv = meta?.wrappedDekByDeviceIv
                 if (meta == null || wrapped == null || iv == null) {
@@ -340,7 +340,7 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             }
-            DeviceAuthRoute.LEGACY_V1_THEN_TRANSITION -> {
+            DeviceUnlockRoute.LEGACY_V1_THEN_TRANSITION -> {
                 val wrapped = meta?.wrappedDekByDevice
                 val iv = meta?.wrappedDekByDeviceIv
                 if (meta == null || wrapped == null || iv == null) {
@@ -378,20 +378,20 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             }
-            DeviceAuthRoute.LEGACY_MASTER_THEN_TRANSITION -> {
+            DeviceUnlockRoute.LEGACY_MASTER_THEN_TRANSITION -> {
                 openLegacyMasterDialog()
                 DeviceAuthPrep.Handled
             }
-            DeviceAuthRoute.LEGACY_GATE_THEN_TRANSITION -> DeviceAuthPrep.LegacyGate
-            DeviceAuthRoute.FRESH_SETUP_CRYPTO -> prepareFreshSetup(hasEntries)
-            DeviceAuthRoute.DEVICE_AUTH_UNAVAILABLE -> {
+            DeviceUnlockRoute.LEGACY_GATE_THEN_TRANSITION -> DeviceAuthPrep.LegacyGate
+            DeviceUnlockRoute.FRESH_SETUP_CRYPTO -> prepareFreshSetup(hasEntries)
+            DeviceUnlockRoute.DEVICE_AUTH_UNAVAILABLE -> {
                 showAlert(
                     BiometricAuthHelper.deviceAuthUnavailableMessage(getApplication()),
                     isBottom = true, durationMs = 4500L
                 )
                 DeviceAuthPrep.Handled
             }
-            DeviceAuthRoute.BROKEN_BINDING -> {
+            DeviceUnlockRoute.BROKEN_BINDING -> {
                 showAlert(
                     DeviceAuthPolicy.routeMessage(route)
                         ?: "设备认证绑定已失效，只能重置后用加密备份恢复",

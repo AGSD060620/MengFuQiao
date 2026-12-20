@@ -32,9 +32,14 @@ jobs:
                   seen.add(path)
                   open(path, mode).write(base64.b64decode(data))
           PYEOF
-      - name: Build debug APK
+                - name: Decode signing keystore
+        run: echo "${{ secrets.MENGFUQIAO_KEYSTORE_BASE64 }}" | base64 -d > android/mengfuqiao-signing.keystore
+       - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+             env:
+          MENGFUQIAO_KEYSTORE_PASSWORD: ${{ secrets.MENGFUQIAO_KEYSTORE_PASSWORD }}
+          MENGFUQIAO_KEY_PASSWORD: ${{ secrets.MENGFUQIAO_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: MengFuQiao-debug-apk

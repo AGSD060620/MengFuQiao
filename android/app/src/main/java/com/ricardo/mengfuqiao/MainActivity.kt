@@ -21,9 +21,7 @@ import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
 import com.ricardo.mengfuqiao.core.security.SecureClipboardManager
 import androidx.lifecycle.lifecycleScope
 import com.ricardo.mengfuqiao.ui.LaClaveRootScreen
-import com.ricardo.mengfuqiao.ui.state.BiometricEnablePrep
-import com.ricardo.mengfuqiao.ui.state.BiometricReauthPrep
-import com.ricardo.mengfuqiao.ui.state.BiometricUnlockPrep
+import com.ricardo.mengfuqiao.ui.state.DeviceAuthPrep
 import com.ricardo.mengfuqiao.ui.state.CryptoDialogMode
 import com.ricardo.mengfuqiao.ui.state.LaClaveUiState
 import com.ricardo.mengfuqiao.ui.state.LaClaveViewModel
@@ -83,75 +81,82 @@ class MainActivity : FragmentActivity() {
         override fun onStop(owner: LifecycleOwner) = viewModel.autoLock.onAppBackground()
     }
 
+    // 防重复触发：自动弹窗与手动点击/续弹 effect 并发时只走一路
+    private var deviceAuthInFlight = false
+
     /**
-     * 指纹入口（阶段3）：已启用走 CryptoObject 解封；主密码未设置走一次性
-     * bootstrap 认证；未启用/不可用/密钥失效由 ViewModel 回退主密码入口。
+     * 设备认证入口：已绑定走 v2 CryptoObject（指纹或锁屏密码）；存量走旧路径
+     * 后过渡；新用户首次创建；旧 key_wrap 过渡先 UI 认证再 v2 包裹。
      */
-    private fun requestBiometricUnlock() {
+    private fun requestDeviceUnlock() {
+        if (deviceAuthInFlight) return
+        deviceAuthInFlight = true
         lifecycleScope.launch {
-            when (val prep = viewModel.prepareBiometricUnlock()) {
-                is BiometricUnlockPrep.CryptoReady -> BiometricAuthHelper.authenticateWithCrypto(
-                    activity = this@MainActivity,
-                    cipher = prep.cipher,
-                    title = "指纹解锁",
-                    subtitle = "验证指纹以解锁梦浮桥",
-                    negativeButtonText = "使用主密码",
-                    onSuccess = { cipher -> viewModel.completeBiometricUnlock(cipher) },
-                    onError = { code, _ -> viewModel.onBiometricUnlockError(code) }
-                )
-                BiometricUnlockPrep.Bootstrap -> BiometricAuthHelper.authenticate(
-                    activity = this@MainActivity,
-                    onSuccess = viewModel::onBootstrapAuthenticated,
-                    onUnavailable = {
-                        viewModel.showAlert(
-                            "未检测到指纹或锁屏密码，请先在系统设置中设置锁屏密码",
-                            isBottom = true
-                        )
-                    }
-                )
-                BiometricUnlockPrep.HandledFallback -> Unit
-            }
+            handleDeviceAuthPrep(viewModel.prepareDeviceUnlock())
         }
     }
 
-    /** 启用指纹绑定：CryptoObject 授权后包裹 DEK 存 vault_meta */
-    private fun requestEnableBiometric() {
+    /** 旧路径拿到 DEK 后 ViewModel 已备好过渡包裹 Cipher，续弹验证 */
+    private fun resumePendingDeviceAuth() {
+        if (deviceAuthInFlight) return
+        val prep = viewModel.resumePendingDeviceAuth()
+        if (prep is DeviceAuthPrep.Handled) return
+        deviceAuthInFlight = true
+        handleDeviceAuthPrep(prep)
+    }
+
+    /** 设置中重新绑定指纹和锁屏密码（仅绑定不健康时） */
+    private fun requestRebindDeviceAuth() {
+        if (deviceAuthInFlight) return
+        deviceAuthInFlight = true
         lifecycleScope.launch {
-            when (val prep = viewModel.prepareBiometricEnable()) {
-                is BiometricEnablePrep.CryptoReady -> BiometricAuthHelper.authenticateWithCrypto(
-                    activity = this@MainActivity,
-                    cipher = prep.cipher,
-                    title = "启用指纹解锁",
-                    subtitle = "验证指纹以绑定此设备",
-                    negativeButtonText = "取消",
-                    onSuccess = { cipher -> viewModel.completeBiometricEnable(cipher) },
-                    onError = { code, _ -> viewModel.onBiometricEnableError(code) }
-                )
-                BiometricEnablePrep.Handled -> Unit
-            }
+            handleDeviceAuthPrep(viewModel.prepareRebindDeviceAuth())
         }
     }
 
-    /** 阶段8 导出前指纹重新验证：CryptoObject 解封校验，不改变解锁会话 */
-    private fun requestBiometricReauth() {
+    /** 导出前指纹/锁屏重新验证：CryptoObject 解封校验，不改变解锁会话 */
+    private fun requestDeviceReauth() {
+        if (deviceAuthInFlight) return
+        deviceAuthInFlight = true
         lifecycleScope.launch {
-            when (val prep = viewModel.prepareBiometricReauth()) {
-                is BiometricReauthPrep.CryptoReady ->
-                    BiometricAuthHelper.authenticateWithCrypto(
-                        activity = this@MainActivity,
-                        cipher = prep.cipher,
-                        title = "导出前重新验证",
-                        subtitle = "验证指纹以导出加密备份",
-                        negativeButtonText = "使用主密码",
-                        onSuccess = { cipher ->
-                            viewModel.completeBiometricReauth(cipher)
-                        },
-                        onError = { code, _ ->
-                            viewModel.onBiometricReauthError(code)
-                        }
-                    )
-                BiometricReauthPrep.Handled -> Unit
-            }
+            handleDeviceAuthPrep(viewModel.prepareDeviceReauth())
+        }
+    }
+
+    private fun handleDeviceAuthPrep(prep: DeviceAuthPrep) {
+        when (prep) {
+            is DeviceAuthPrep.CryptoReady -> BiometricAuthHelper.authenticateWithCrypto(
+                activity = this,
+                cipher = prep.cipher,
+                title = prep.title,
+                subtitle = prep.subtitle,
+                allowDeviceCredential = prep.allowDeviceCredential,
+                negativeButtonText = prep.negativeButtonText,
+                onSuccess = { cipher ->
+                    deviceAuthInFlight = false
+                    viewModel.completeDeviceAuth(cipher)
+                },
+                onError = { code, _ ->
+                    deviceAuthInFlight = false
+                    viewModel.onDeviceAuthError(code)
+                }
+            )
+            DeviceAuthPrep.LegacyGate -> BiometricAuthHelper.authenticateLegacyGate(
+                activity = this,
+                onSuccess = {
+                    deviceAuthInFlight = false
+                    viewModel.onLegacyGateAuthenticated()
+                },
+                onUnavailable = {
+                    deviceAuthInFlight = false
+                    viewModel.onLegacyGateUnavailable()
+                },
+                onError = {
+                    deviceAuthInFlight = false
+                    viewModel.onLegacyGateError()
+                }
+            )
+            DeviceAuthPrep.Handled -> deviceAuthInFlight = false
         }
     }
 
@@ -165,7 +170,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         viewModel.onRequestAppExit = { finishAndRemoveTask() }
-        // 仅绑定 MainActivity 自身生命周期，避免 Autofill 透明认证窗触发前台误锁
+        // 仅绑定 MainActivity 自身生命周期，避免其他窗口触发前台误锁
         lifecycle.addObserver(activityLifecycleObserver)
 
         val appVersion = runCatching {
@@ -189,9 +194,10 @@ class MainActivity : FragmentActivity() {
                 state = uiState,
                 viewModel = viewModel,
                 appVersion = appVersion,
-                onRequestBiometric = { requestBiometricUnlock() },
-                onRequestEnableBiometric = { requestEnableBiometric() },
-                onRequestBiometricReauth = { requestBiometricReauth() },
+                onRequestBiometric = { requestDeviceUnlock() },
+                onResumePendingDeviceAuth = { resumePendingDeviceAuth() },
+                onRequestRebindDeviceAuth = { requestRebindDeviceAuth() },
+                onRequestDeviceReauth = { requestDeviceReauth() },
                 onRequestCreateExportFile = { suggestedName ->
                     viewModel.autoLock.isSystemIntentActive = true
                     createBackupLauncher.launch(suggestedName)

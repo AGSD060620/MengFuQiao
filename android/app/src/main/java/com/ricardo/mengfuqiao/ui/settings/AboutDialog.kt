@@ -112,6 +112,14 @@ fun AboutDialog(
                 modifier = Modifier.padding(top = 6.dp)
             )
             Text(
+                text = "作者：依布拉音 · Muse（AI 协作者）",
+                fontSize = dimens.textSm,
+                fontWeight = LaClaveBoldWeight,
+                color = primaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
                 text = "基于 nexen33/LaClaveApp 修改，遵循 CC BY-NC 4.0",
                 fontSize = 11.sp,
                 color = mutedText.copy(alpha = 0.75f),

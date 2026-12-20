@@ -5,6 +5,10 @@ import com.ricardo.mengfuqiao.data.backup.StratumBackupImporter
 import com.ricardo.mengfuqiao.data.backup.StratumImportException
 import com.ricardo.mengfuqiao.data.backup.importStratumBackup
 import com.ricardo.mengfuqiao.data.backup.isStratumBackup
+import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
+import com.ricardo.mengfuqiao.data.backup.RestoreLogic
+import com.ricardo.mengfuqiao.data.backup.RestoreMode
+import com.ricardo.mengfuqiao.data.db.VaultCryptoMapper
 import com.ricardo.mengfuqiao.data.vault.TotpLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -262,5 +266,47 @@ class StratumBackupImporterTest {
         val ciphertext = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
         return "AuthenticatorPro".toByteArray(Charsets.UTF_8) +
             salt + iv + ciphertext
+    }
+
+    /**
+     * 回归（v2.1.0 真机）：Stratum 合并导入后事务内回读规范哈希
+     * 必须一致。旧实现资产 iconEnc 写 null，totp 顶层 iconId/
+     * iconBase64 回读丢失，校验误报「内容哈希不一致」整体回滚；
+     * 且临时 id 与本地同 id 会被合并逻辑跳过/覆盖。
+     */
+    @Test
+    fun stratumMergeImportRoundTripHashMatches() {
+        val result = importStratumBackup(
+            plainJson.toByteArray(Charsets.UTF_8), CharArray(0)
+        )
+        val existing = listOf(
+            PassNoteDto(
+                id = 1L, title = "本地账号", category = "未分类",
+                account = "me", password = "pw"
+            )
+        )
+        val reassigned = StratumBackupImporter.reassignIdsForMerge(
+            result.notes, existing.map { it.id }.toSet(), nowMs = 1_000L
+        )
+        assertTrue(reassigned.none { it.id == 1L })
+        val finalNotes = RestoreLogic.buildFinalNotes(
+            existing, reassigned, RestoreMode.MERGE, nowMs = 2_000L
+        )
+        assertEquals(existing.size + result.notes.size, finalNotes.size)
+        val dek = ByteArray(32) { it.toByte() }
+        val reloaded = finalNotes.map { note ->
+            VaultCryptoMapper.toDto(
+                VaultCryptoMapper.toEntity(note, dek, createdAtFallback = 2_000L),
+                dek
+            ).copy(tags = note.tags)
+        }
+        assertEquals(
+            VaultCryptoMapper.computeCanonicalNotesSha256(finalNotes),
+            VaultCryptoMapper.computeCanonicalNotesSha256(reloaded)
+        )
+        // 图标编号/自定义图标回读不丢失
+        val google = reloaded.first { it.title == "Google" }
+        assertEquals(customIconBase64, google.iconBase64)
+        assertNotNull(reloaded.first { it.title == "GitHub" }.iconId)
     }
 }

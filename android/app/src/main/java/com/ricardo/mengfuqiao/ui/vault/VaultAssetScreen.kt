@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
@@ -56,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,6 +85,7 @@ import com.ricardo.mengfuqiao.data.vault.AssetLogic
 import com.ricardo.mengfuqiao.data.vault.AssetPayload
 import com.ricardo.mengfuqiao.data.vault.AssetTemplates
 import com.ricardo.mengfuqiao.data.vault.AssetType
+import com.ricardo.mengfuqiao.data.vault.ExpiryInfo
 import com.ricardo.mengfuqiao.data.vault.ExpiryStatus
 import com.ricardo.mengfuqiao.data.vault.TotpItem
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
@@ -92,7 +97,8 @@ import java.util.Locale
 
 /**
  * 保险库页（阶段5 第二页）：银行卡 / 证件 / 安全笔记 / Wi-Fi / 软件许可证 /
- * 自定义资产。列表只显示图标+标题+类型+脱敏摘要（解锁后内存生成）；
+ * 自定义资产。同名（标题 trim 后相同）资产合并为一条堆叠项，点开看全部条目；
+ * 图标取名字前两字做文字图标（无品牌图标时统一如此）。列表只显示图标+标题+类型+脱敏摘要（解锁后内存生成）；
  * 敏感字段默认脱敏、点击显示；复制走 60 秒自动清除剪贴板；
  * 到期提醒为本地计算列表角标，不申请通知权限。
  */
@@ -137,11 +143,20 @@ fun VaultAssetScreen(
     var typeFilter by remember { mutableStateOf<AssetType?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
     var detailId by remember { mutableStateOf<Long?>(null) }
+    // 同名堆叠展开的项目名（trim 后标题）；null 表示未展开
+    var stackTitle by remember { mutableStateOf<String?>(null) }
     var showTypePicker by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<AssetEditorState?>(null) }
 
     val visible = remember(assets, query, typeFilter, favoritesOnly) {
         AssetLogic.visibleAssets(assets, query, typeFilter, favoritesOnly)
+    }
+    // 同项目合并：标题 trim 后相同视为同一项目，列表只显示一条堆叠项；
+    // 空标题不合并（各自独立，避免无名条目被误堆在一起）
+    val groupedVisible = remember(visible) {
+        visible.groupBy { asset ->
+            asset.title.trim().ifBlank { "\u0000blank-${asset.id}" }
+        }.values.toList()
     }
     val today = remember { AssetLogic.todayEpochDay() }
     val detailAsset = detailId?.let { id -> assets.find { it.id == id } }
@@ -289,13 +304,25 @@ fun VaultAssetScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(visible, key = { it.id }) { asset ->
-                        AssetCard(
-                            asset = asset,
-                            todayEpochDay = today,
-                            onClick = { detailId = asset.id },
-                            onToggleFavorite = { onToggleFavorite(asset) }
-                        )
+                    items(
+                        groupedVisible,
+                        key = { group -> group.first().title.trim().ifBlank { "blank-${group.first().id}" } }
+                    ) { group ->
+                        if (group.size == 1) {
+                            val asset = group.first()
+                            AssetCard(
+                                asset = asset,
+                                todayEpochDay = today,
+                                onClick = { detailId = asset.id },
+                                onToggleFavorite = { onToggleFavorite(asset) }
+                            )
+                        } else {
+                            AssetStackCard(
+                                group = group,
+                                todayEpochDay = today,
+                                onClick = { stackTitle = group.first().title.trim() }
+                            )
+                        }
                     }
                 }
             }
@@ -356,6 +383,27 @@ fun VaultAssetScreen(
         }
     }
 
+    // ---- 同名堆叠展开：该项目全部条目，点单条进原有详情 ----
+    stackTitle?.let { title ->
+        val members = visible.filter { it.title.trim() == title }
+        LaunchedEffect(title, members.isEmpty()) {
+            if (members.isEmpty()) stackTitle = null
+        }
+        if (members.isNotEmpty()) {
+            AssetStackSheet(
+                title = title,
+                members = members,
+                todayEpochDay = today,
+                onDismiss = { stackTitle = null },
+                onOpenMember = { asset ->
+                    stackTitle = null
+                    detailId = asset.id
+                },
+                onToggleFavorite = onToggleFavorite
+            )
+        }
+    }
+
     // ---- 详情 ----
     detailAsset?.let { asset ->
         AssetDetailSheet(
@@ -412,6 +460,73 @@ private fun assetTypeHint(type: AssetType): String = when (type) {
     AssetType.WIFI -> "网络名称与密码"
     AssetType.LICENSE -> "软件激活密钥"
     AssetType.CUSTOM -> "自定义字段，自由组合"
+}
+
+/** 文字图标柔和配色组（浅色底/字、深色底/字），按名字哈希稳定取一组 */
+private data class AssetIconPalette(
+    val lightBg: Color, val lightFg: Color,
+    val darkBg: Color, val darkFg: Color
+)
+
+private val assetIconPalettes = listOf(
+    AssetIconPalette(Color(0xFFDCE9FD), Color(0xFF2456A6), Color(0xFF24365C), Color(0xFFA9C6F5)), // 蓝
+    AssetIconPalette(Color(0xFFD8F0EE), Color(0xFF0F6B63), Color(0xFF173F3B), Color(0xFF8FD8CF)), // 青
+    AssetIconPalette(Color(0xFFDFF3DC), Color(0xFF2E7D32), Color(0xFF23402A), Color(0xFFA5D6A7)), // 绿
+    AssetIconPalette(Color(0xFFFDF0D5), Color(0xFF9A6206), Color(0xFF4A3814), Color(0xFFF5CF8A)), // 琥珀
+    AssetIconPalette(Color(0xFFFEE7D6), Color(0xFFB25000), Color(0xFF4D2E17), Color(0xFFF7B98A)), // 橙
+    AssetIconPalette(Color(0xFFFDE0E4), Color(0xFFB03050), Color(0xFF4D2230), Color(0xFFF4A9BB)), // 玫红
+    AssetIconPalette(Color(0xFFE9E2FB), Color(0xFF5E35B1), Color(0xFF35255C), Color(0xFFC3B2F2)), // 紫
+    AssetIconPalette(Color(0xFFE0E4FB), Color(0xFF3949AB), Color(0xFF272E5C), Color(0xFFAAB4EE)), // 靛
+    AssetIconPalette(Color(0xFFD9F2FB), Color(0xFF0277BD), Color(0xFF173E54), Color(0xFF8FD3F4)), // 天蓝
+    AssetIconPalette(Color(0xFFFBE3F1), Color(0xFFAD2A7B), Color(0xFF4D2240), Color(0xFFF2A8D3))  // 粉
+)
+
+/**
+ * 资产文字图标：取名字前两个字（字母/数字/汉字，跳过符号与空格），
+ * 圆角方块 + 两字；名字为空回退类型首字，单字名字只显示单字。
+ * 资产无品牌图标时统一用它（含自定义资产，替代灰色通用图标）；
+ * 配色按名字哈希取柔和色组，深浅色随当前主题背景亮度适配。
+ */
+@Composable
+private fun AssetTextIcon(title: String, type: AssetType, size: Int = 48) {
+    val trimmed = title.trim()
+    val initials = remember(trimmed, type) {
+        // 按码点取前两个字母/数字/汉字（跳过符号、空格，兼容代理对）
+        val picked = StringBuilder()
+        var index = 0
+        var count = 0
+        while (index < trimmed.length && count < 2) {
+            val codePoint = Character.codePointAt(trimmed, index)
+            if (Character.isLetterOrDigit(codePoint)) {
+                picked.appendCodePoint(codePoint)
+                count++
+            }
+            index += Character.charCount(codePoint)
+        }
+        if (picked.isEmpty()) type.label.take(1) else picked.toString()
+    }
+    val palette = remember(trimmed, type) {
+        val seed = trimmed.ifBlank { type.label }
+        assetIconPalettes[Math.floorMod(seed.hashCode(), assetIconPalettes.size)]
+    }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bg = if (dark) palette.darkBg else palette.lightBg
+    val fg = if (dark) palette.darkFg else palette.lightFg
+    Box(
+        modifier = Modifier.size(size.dp)
+            .clip(RoundedCornerShape((size * 0.3f).dp))
+            .background(bg)
+            .border(1.dp, fg.copy(alpha = 0.18f), RoundedCornerShape((size * 0.3f).dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            initials,
+            fontSize = (size * 0.36f).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -483,7 +598,7 @@ MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AssetTypeBadge(asset.type)
+            AssetTextIcon(asset.title, asset.type)
             Spacer(Modifier.size(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -500,28 +615,9 @@ MaterialTheme.colorScheme.outlineVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                expiry.badgeText?.let { badge ->
+                if (expiry.badgeText != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        badge,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (expiry.status == ExpiryStatus.EXPIRED) {
-                            Color(0xFFD70015)
-                        } else {
-                            Color(0xFFB25000)
-                        },
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (expiry.status == ExpiryStatus.EXPIRED) {
-                                    Color(0xFFFF3B30).copy(alpha = 0.12f)
-                                } else {
-                                    Color(0xFFFF9500).copy(alpha = 0.15f)
-                                }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
+                    AssetExpiryBadge(expiry)
                 }
             }
             IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
@@ -533,6 +629,213 @@ MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.size(22.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AssetExpiryBadge(expiry: ExpiryInfo) {
+    val badge = expiry.badgeText ?: return
+    val expired = expiry.status == ExpiryStatus.EXPIRED
+    Text(
+        badge,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (expired) Color(0xFFD70015) else Color(0xFFB25000),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (expired) Color(0xFFFF3B30).copy(alpha = 0.12f)
+                else Color(0xFFFF9500).copy(alpha = 0.15f)
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
+}
+
+/**
+ * 同名堆叠项：错位层影 + 数量角标，只占列表一条；
+ * 点击展开该项目全部条目。收藏状态只作指示（任一条收藏即亮星），
+ * 具体收藏/详情操作在展开列表的单条上进行。
+ */
+@Composable
+private fun AssetStackCard(
+    group: List<AssetItem>,
+    todayEpochDay: Long,
+    onClick: () -> Unit
+) {
+    val representative = group.first()
+    val title = representative.title.trim()
+    val typeLabels = remember(group) {
+        group.map { it.type.label }.distinct().joinToString(" / ")
+    }
+    // 组内最紧迫的到期提醒（已过期优先，其次天数最少）
+    val expiry = remember(group, todayEpochDay) {
+        group.map { AssetLogic.expiryInfo(it, todayEpochDay) }
+            .filter { it.badgeText != null }
+            .minWithOrNull(
+                compareBy<ExpiryInfo> { if (it.status == ExpiryStatus.EXPIRED) 0 else 1 }
+                    .thenBy { it.daysLeft ?: Long.MAX_VALUE }
+            )
+    }
+    val anyFavorite = group.any { it.isFavorite }
+    val layerShape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp)
+    ) {
+        // 错位层影：两层卡片向右下错开，透出堆叠感
+        Box(
+            modifier = Modifier.matchParentSize()
+                .offset(x = 8.dp, y = 8.dp)
+                .clip(layerShape)
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
+                )
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    layerShape
+                )
+        )
+        Box(
+            modifier = Modifier.matchParentSize()
+                .offset(x = 4.dp, y = 4.dp)
+                .clip(layerShape)
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)
+                )
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+                    layerShape
+                )
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth()
+                .clickable(onClick = onClick)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, layerShape),
+            shape = layerShape,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    AssetTextIcon(title, representative.type)
+                    // 数量角标
+                    Box(
+                        modifier = Modifier.align(Alignment.TopEnd)
+                            .offset(x = 7.dp, y = (-7).dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.surfaceContainerLow,
+                                RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (group.size > 99) "99+" else group.size.toString(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(Modifier.size(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "${group.size} 项 · $typeLabels",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (expiry != null) {
+                        Spacer(Modifier.height(4.dp))
+                        AssetExpiryBadge(expiry)
+                    }
+                }
+                if (anyFavorite) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = "含收藏条目",
+                        tint = Color(0xFFFF9500),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.size(4.dp))
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = "展开全部条目",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 堆叠展开：该项目全部条目列表，点单条进原有详情（敏感验证不变） */
+@Composable
+private fun AssetStackSheet(
+    title: String,
+    members: List<AssetItem>,
+    todayEpochDay: Long,
+    onDismiss: () -> Unit,
+    onOpenMember: (AssetItem) -> Unit,
+    onToggleFavorite: (AssetItem) -> Unit
+) {
+    TopSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssetTextIcon(title, members.first().type, size = 52)
+                Spacer(Modifier.size(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "共 ${members.size} 项 · 点击查看单条详情",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            members.forEach { asset ->
+                AssetCard(
+                    asset = asset,
+                    todayEpochDay = todayEpochDay,
+                    onClick = { onOpenMember(asset) },
+                    onToggleFavorite = { onToggleFavorite(asset) }
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -607,7 +910,7 @@ private fun AssetDetailSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AssetTypeBadge(asset.type, size = 52)
+                AssetTextIcon(asset.title, asset.type, size = 52)
                 Spacer(Modifier.size(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(asset.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -808,7 +1111,8 @@ private fun AssetEditorSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AssetTypeBadge(type, size = 44)
+                // 名字可改，文字图标随输入实时预览；为空时回退类型首字
+                AssetTextIcon(title, type, size = 44)
                 Spacer(Modifier.size(12.dp))
                 Text(
                     if (existing == null) "添加${type.label}" else "编辑${type.label}",
@@ -821,7 +1125,7 @@ private fun AssetEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("标题 *") },
+                label = { Text(if (type == AssetType.CUSTOM) "名字 *" else "标题 *") },
                 placeholder = { Text("如：${titleHint(type)}") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),

@@ -36,7 +36,13 @@ data class AppSettings(
     val clipboardClearSeconds: Int = 60,
     /** 进软件验证开关：true=打开应用需指纹/锁屏真解封；false=直接进入，
      *  敏感查看/复制仍需验证（风险见 EntryKeyManager 与设置文案） */
-    val entryAuthEnabled: Boolean = true
+    val entryAuthEnabled: Boolean = true,
+    /** 动态验证码明文显示：默认关（遮蔽，验证后显示）；开后直接明文，不用验证。
+     *  风险：拿到已解锁手机/旁人瞄屏即可看到验证码 */
+    val totpPlaintextDisplay: Boolean = false,
+    /** 复制动态验证码是否需验证：默认开（指纹/锁屏）；关后点验证码直接复制。
+     *  风险：拿到已解锁手机的人可直接复制验证码 */
+    val totpCopyRequiresAuth: Boolean = true
 )
 
 /**
@@ -58,6 +64,8 @@ class AppPreferencesRepo(context: Context) {
         val AUTO_LOCK_SECONDS = intPreferencesKey("auto_lock_seconds")
         val CLIPBOARD_CLEAR_SECONDS = intPreferencesKey("clipboard_clear_seconds")
         val ENTRY_AUTH_ENABLED = booleanPreferencesKey("entry_auth_enabled")
+        val TOTP_PLAINTEXT_DISPLAY = booleanPreferencesKey("totp_plaintext_display")
+        val TOTP_COPY_REQUIRES_AUTH = booleanPreferencesKey("totp_copy_requires_auth")
         val ENTRY_WRAP = stringPreferencesKey("entry_wrap")
         val ENTRY_WRAP_IV = stringPreferencesKey("entry_wrap_iv")
 
@@ -82,7 +90,9 @@ class AppPreferencesRepo(context: Context) {
         autoLockSeconds = (prefs[Keys.AUTO_LOCK_SECONDS] ?: 40).coerceIn(15, 1800),
         clipboardClearSeconds =
             (prefs[Keys.CLIPBOARD_CLEAR_SECONDS] ?: 60).coerceIn(10, 1800),
-        entryAuthEnabled = prefs[Keys.ENTRY_AUTH_ENABLED] ?: true
+        entryAuthEnabled = prefs[Keys.ENTRY_AUTH_ENABLED] ?: true,
+        totpPlaintextDisplay = prefs[Keys.TOTP_PLAINTEXT_DISPLAY] ?: false,
+        totpCopyRequiresAuth = prefs[Keys.TOTP_COPY_REQUIRES_AUTH] ?: true
     )
 
     suspend fun getSettingsSnapshot(): AppSettings = settingsFlow.first()
@@ -174,6 +184,8 @@ class AppPreferencesRepo(context: Context) {
             prefs[Keys.CLIPBOARD_CLEAR_SECONDS] =
                 updated.clipboardClearSeconds.coerceIn(10, 1800)
             prefs[Keys.ENTRY_AUTH_ENABLED] = updated.entryAuthEnabled
+            prefs[Keys.TOTP_PLAINTEXT_DISPLAY] = updated.totpPlaintextDisplay
+            prefs[Keys.TOTP_COPY_REQUIRES_AUTH] = updated.totpCopyRequiresAuth
         }
     }
 

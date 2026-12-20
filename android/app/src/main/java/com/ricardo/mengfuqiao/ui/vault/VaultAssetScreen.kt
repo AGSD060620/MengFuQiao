@@ -82,6 +82,7 @@ import com.ricardo.mengfuqiao.data.vault.ExpiryStatus
 import com.ricardo.mengfuqiao.data.vault.TotpItem
 import com.ricardo.mengfuqiao.data.vault.VaultListLogic
 import com.ricardo.mengfuqiao.ui.components.TopSheet
+import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -578,6 +579,8 @@ private fun AssetDetailSheet(
     onDelete: () -> Unit,
     onCopyField: (String, String) -> Unit
 ) {
+    // 敏感字段显示/复制的二次验证门控（指纹或锁屏密码）
+    val sensitiveGate = rememberSensitiveGate()
     var revealedKeys by remember(asset.id) { mutableStateOf<Set<String>>(emptySet()) }
     val expiry = remember(asset, todayEpochDay) {
         AssetLogic.expiryInfo(asset, todayEpochDay)
@@ -656,10 +659,13 @@ private fun AssetDetailSheet(
                         if (field.sensitive) {
                             IconButton(
                                 onClick = {
-                                    revealedKeys = if (field.key in revealedKeys) {
-                                        revealedKeys - field.key
+                                    if (field.key in revealedKeys) {
+                                        // 隐藏不需要验证
+                                        revealedKeys = revealedKeys - field.key
                                     } else {
-                                        revealedKeys + field.key
+                                        sensitiveGate("查看${field.label}") {
+                                            revealedKeys = revealedKeys + field.key
+                                        }
                                     }
                                 },
                                 modifier = Modifier.size(40.dp)
@@ -674,7 +680,15 @@ private fun AssetDetailSheet(
                         }
                         if (!field.sensitive || allowCopy) {
                             IconButton(
-                                onClick = { onCopyField(field.label, field.value) },
+                                onClick = {
+                                    if (field.sensitive) {
+                                        sensitiveGate("复制${field.label}") {
+                                            onCopyField(field.label, field.value)
+                                        }
+                                    } else {
+                                        onCopyField(field.label, field.value)
+                                    }
+                                },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
@@ -766,6 +780,7 @@ private fun AssetEditorSheet(
         mutableStateOf(existing?.tags?.joinToString("，") ?: "")
     }
     var errorText by remember(editorKey) { mutableStateOf<String?>(null) }
+    val sensitiveGate = rememberSensitiveGate()
     var revealedKeys by remember(editorKey) { mutableStateOf<Set<String>>(emptySet()) }
     val templates = remember(type) { AssetTemplates.of(type).associateBy { it.key } }
 
@@ -833,6 +848,28 @@ private fun AssetEditorSheet(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(0.6f)
                         )
+                        if (field.sensitive) {
+                            val customRevealed = field.key in revealedKeys
+                            IconButton(
+                                onClick = {
+                                    if (customRevealed) {
+                                        revealedKeys = revealedKeys - field.key
+                                    } else {
+                                        sensitiveGate("查看${field.label.ifBlank { "敏感字段" }}") {
+                                            revealedKeys = revealedKeys + field.key
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    if (customRevealed) Icons.Rounded.VisibilityOff
+                                    else Icons.Rounded.Visibility,
+                                    contentDescription = if (customRevealed) "隐藏" else "显示",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { fields = fields.filterIndexed { i, _ -> i != index } },
                             modifier = Modifier.size(40.dp)
@@ -857,7 +894,16 @@ private fun AssetEditorSheet(
                         Switch(
                             checked = field.sensitive,
                             onCheckedChange = { v ->
-                                updateField(index) { it.copy(sensitive = v) }
+                                if (!v && field.value.isNotBlank() &&
+                                    field.key !in revealedKeys
+                                ) {
+                                    // 关闭敏感标记即明文显示，先验证
+                                    sensitiveGate("查看${field.label.ifBlank { "敏感字段" }}") {
+                                        updateField(index) { it.copy(sensitive = false) }
+                                    }
+                                } else {
+                                    updateField(index) { it.copy(sensitive = v) }
+                                }
                             }
                         )
                     }
@@ -889,10 +935,12 @@ private fun AssetEditorSheet(
                             if (field.sensitive) {
                                 IconButton(
                                     onClick = {
-                                        revealedKeys = if (revealed) {
-                                            revealedKeys - field.key
+                                        if (revealed) {
+                                            revealedKeys = revealedKeys - field.key
                                         } else {
-                                            revealedKeys + field.key
+                                            sensitiveGate("查看${field.label}") {
+                                                revealedKeys = revealedKeys + field.key
+                                            }
                                         }
                                     }
                                 ) {

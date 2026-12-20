@@ -323,6 +323,8 @@ fun VaultAssetScreen(
     onCopyField: (AssetItem, String, String) -> Unit,
     // 阶段6 动态密钥（第二页内独立列表）
     totps: List<TotpItem> = emptyList(),
+    totpPlaintextDisplay: Boolean = false,
+    totpCopyRequiresAuth: Boolean = true,
     onSaveTotp: (PassNoteDto) -> Unit = {},
     onToggleFavoriteTotp: (TotpItem) -> Unit = {},
     onDeleteTotp: (Long) -> Unit = {},
@@ -434,6 +436,8 @@ fun VaultAssetScreen(
             if (section == VaultSection.TOTP) {
                 TotpSection(
                     items = totps,
+                    plaintextDisplay = totpPlaintextDisplay,
+                    copyRequiresAuth = totpCopyRequiresAuth,
                     onSaveTotp = onSaveTotp,
                     onToggleFavorite = onToggleFavoriteTotp,
                     onDeleteTotp = onDeleteTotp,

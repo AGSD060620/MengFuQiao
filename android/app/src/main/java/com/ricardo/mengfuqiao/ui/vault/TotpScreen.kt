@@ -49,6 +49,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -246,7 +247,7 @@ private fun Modifier.totpGlassChip(selected: Boolean, selectedColor: Color): Mod
 
 /** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
 @Composable
-private fun totpGlassFieldColors() {
+private fun totpGlassFieldColors(): TextFieldColors {
     val isDark = LocalIsDarkTheme.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)

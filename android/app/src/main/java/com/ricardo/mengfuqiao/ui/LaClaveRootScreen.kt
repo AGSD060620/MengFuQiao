@@ -334,6 +334,8 @@ fun LaClaveRootScreen(
                                             )
                                         },
                                         totps = TotpLogic.totpsOf(state.notes),
+                                        totpPlaintextDisplay = state.settings.totpPlaintextDisplay,
+                                        totpCopyRequiresAuth = state.settings.totpCopyRequiresAuth,
                                         onSaveTotp = viewModel::saveAsset,
                                         onToggleFavoriteTotp = { item ->
                                             viewModel.setNoteFavorite(

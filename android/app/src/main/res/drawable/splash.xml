@@ -3,10 +3,10 @@
 
     <item android:drawable="@android:color/black" />
 
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@drawable/laclave_bgr1" />
-    </item>
+    <item
+        android:width="180dp"
+        android:height="126dp"
+        android:gravity="center"
+        android:drawable="@drawable/mengfuqiao_logo" />
 
 </layer-list>

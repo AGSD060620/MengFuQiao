@@ -1,11 +1,15 @@
 package com.ricardo.mengfuqiao.ui.vault
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,19 +61,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,10 +111,14 @@ import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * 保险库页（阶段5 第二页）：银行卡 / 证件 / 安全笔记 / Wi-Fi / 软件许可证 /
- * 自定义资产。同名（标题 trim 后相同）资产合并为一条堆叠项，点开看全部条目；
+ * 自定义资产。转盘分块：同一模块（类型）条目放一块，自定义资产按名字（trim 后相同）放一块；点一块在下方显示该块账号密码；
  * 图标取名字前两字做文字图标（无品牌图标时统一如此）。列表只显示图标+标题+类型+脱敏摘要（解锁后内存生成）；
  * 敏感字段默认脱敏、点击显示；复制走 60 秒自动清除剪贴板；
  * 到期提醒为本地计算列表角标，不申请通知权限。
@@ -324,13 +342,32 @@ fun VaultAssetScreen(
     val visible = remember(assets, query, typeFilter, favoritesOnly) {
         AssetLogic.visibleAssets(assets, query, typeFilter, favoritesOnly)
     }
-    // 同项目合并：标题 trim 后相同视为同一项目，列表只显示一条堆叠项；
-    // 空标题不合并（各自独立，避免无名条目被误堆在一起）
-    val groupedVisible = remember(visible) {
+    // 转盘分块：同一模块（类型）放一块；自定义资产名字相同放一块
+    // （空名自定义各自独立，避免无名条目被误堆在一起）
+    val wheelGroups = remember(visible) {
         visible.groupBy { asset ->
-            asset.title.trim().ifBlank { "\u0000blank-${asset.id}" }
-        }.values.toList()
+            if (asset.type == AssetType.CUSTOM) {
+                "custom:" + asset.title.trim().ifBlank { "\u0000blank-${asset.id}" }
+            } else {
+                "type:" + asset.type.name
+            }
+        }.map { (key, members) ->
+            val first = members.first()
+            VaultWheelGroup(
+                key = key,
+                label = if (first.type == AssetType.CUSTOM) {
+                    first.title.trim().ifBlank { "未命名" }
+                } else {
+                    first.type.label
+                },
+                type = first.type,
+                members = members
+            )
+        }
     }
+    var selectedWheelKey by remember { mutableStateOf<String?>(null) }
+    val selectedGroup = wheelGroups.firstOrNull { it.key == selectedWheelKey }
+        ?: wheelGroups.firstOrNull()
     val today = remember { AssetLogic.todayEpochDay() }
     val detailAsset = detailId?.let { id -> assets.find { it.id == id } }
 
@@ -462,30 +499,27 @@ fun VaultAssetScreen(
                     actionLabel = "查看全部",
                     onAction = { typeFilter = null; favoritesOnly = false }
                 )
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                else -> Column(
                     modifier = Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    items(
-                        groupedVisible,
-                        key = { group -> group.first().title.trim().ifBlank { "blank-${group.first().id}" } }
-                    ) { group ->
-                        if (group.size == 1) {
-                            val asset = group.first()
-                            AssetCard(
-                                asset = asset,
-                                todayEpochDay = today,
-                                onClick = { detailId = asset.id },
-                                onToggleFavorite = { onToggleFavorite(asset) }
-                            )
-                        } else {
-                            AssetStackCard(
-                                group = group,
-                                todayEpochDay = today,
-                                onClick = { stackTitle = group.first().title.trim() }
-                            )
-                        }
+                    VaultWheel(
+                        groups = wheelGroups,
+                        selectedKey = selectedGroup?.key,
+                        onSelect = { selectedWheelKey = it }
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    selectedGroup?.let { group ->
+                        VaultWheelPanel(
+                            group = group,
+                            todayEpochDay = today,
+                            allowCopy = allowCopy,
+                            onOpenMember = { detailId = it.id },
+                            onToggleFavorite = onToggleFavorite,
+                            onCopyField = onCopyField
+                        )
                     }
                 }
             }
@@ -972,6 +1006,401 @@ private fun AssetStackSheet(
                 Spacer(Modifier.height(10.dp))
             }
             Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+
+/** 转盘一块：同一模块，或同名自定义资产 */
+private data class VaultWheelGroup(
+    val key: String,
+    val label: String,
+    val type: AssetType,
+    val members: List<AssetItem>
+)
+
+/**
+ * 保险库转盘：环形分块（内外两圈，中间留空显示选中块），
+ * 每块一个模块/同名自定义资产；点块选中，可拖动旋转转盘。
+ * 块上显示名字前两字 + 条数；选中块外扩高亮。
+ */
+@Composable
+private fun VaultWheel(
+    groups: List<VaultWheelGroup>,
+    selectedKey: String?,
+    onSelect: (String) -> Unit
+) {
+    var rotation by remember { mutableFloatStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
+    val isDark = LocalIsDarkTheme.current
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        val wheelSize = minOf(maxWidth, 350.dp)
+        val sizePx = with(density) { wheelSize.toPx() }
+        val center = sizePx / 2f
+        val outerR = sizePx * 0.47f
+        val innerR = sizePx * 0.27f
+        val ringMidR = (outerR + innerR) / 2f
+        val ringWidth = outerR - innerR
+        val count = groups.size.coerceAtLeast(1)
+        val sweep = 360f / count
+        val gap = if (count > 1) minOf(3f, sweep * 0.12f) else 0f
+
+        fun segmentAt(offset: Offset): Int? {
+            val dx = offset.x - center
+            val dy = offset.y - center
+            val dist = hypot(dx, dy)
+            if (dist < innerR * 0.92f || dist > outerR * 1.04f) return null
+            var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+            angle = (angle - rotation + 90f) % 360f
+            if (angle < 0f) angle += 360f
+            return (angle / sweep).toInt().coerceIn(0, count - 1)
+        }
+
+        Box(
+            modifier = Modifier.size(wheelSize)
+                .pointerInput(groups, rotation) {
+                    detectTapGestures { offset ->
+                        segmentAt(offset)?.let { idx ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSelect(groups[idx].key)
+                        }
+                    }
+                }
+                .pointerInput(groups) {
+                    var lastAngle = 0f
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            lastAngle = Math.toDegrees(
+                                atan2(
+                                    (offset.y - center).toDouble(),
+                                    (offset.x - center).toDouble()
+                                )
+                            ).toFloat()
+                        },
+                        onDrag = { change, _ ->
+                            val angle = Math.toDegrees(
+                                atan2(
+                                    (change.position.y - center).toDouble(),
+                                    (change.position.x - center).toDouble()
+                                )
+                            ).toFloat()
+                            var delta = angle - lastAngle
+                            if (delta > 180f) delta -= 360f
+                            if (delta < -180f) delta += 360f
+                            val oldRotation = rotation
+                            rotation = (rotation + delta) % 360f
+                            // 转过一块边界时震动一下，并选中转到顶部的块
+                            if (count > 1) {
+                                fun topIndex(rot: Float): Int {
+                                    var a = (-rot) % 360f
+                                    if (a < 0f) a += 360f
+                                    return (a / sweep).toInt().coerceIn(0, count - 1)
+                                }
+                                val newTop = topIndex(rotation)
+                                if (newTop != topIndex(oldRotation)) {
+                                    haptic.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                    onSelect(groups[newTop].key)
+                                }
+                            }
+                            lastAngle = angle
+                            change.consume()
+                        }
+                    )
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // 底环（玻璃感轨道）
+                drawCircle(
+                    color = if (isDark) Color.White.copy(alpha = 0.06f)
+                    else Color.Black.copy(alpha = 0.05f),
+                    radius = ringMidR,
+                    center = Offset(center, center),
+                    style = Stroke(width = ringWidth)
+                )
+                groups.forEachIndexed { index, group ->
+                    val selected = group.key == selectedKey
+                    val palette = assetIconPalettes[
+                        Math.floorMod(group.label.hashCode(), assetIconPalettes.size)
+                    ]
+                    val base = if (isDark) palette.darkFg else palette.lightFg
+                    val expand = if (selected) sizePx * 0.018f else 0f
+                    drawArc(
+                        color = base.copy(alpha = if (selected) 0.95f else 0.55f),
+                        startAngle = -90f + rotation + index * sweep + gap / 2f,
+                        sweepAngle = sweep - gap,
+                        useCenter = false,
+                        topLeft = Offset(center - ringMidR - expand, center - ringMidR - expand),
+                        size = Size((ringMidR + expand) * 2f, (ringMidR + expand) * 2f),
+                        style = Stroke(
+                            width = ringWidth + expand * 1.4f,
+                            cap = StrokeCap.Butt
+                        )
+                    )
+                }
+                // 内外圈描边
+                listOf(outerR, innerR).forEach { r ->
+                    drawCircle(
+                        color = if (isDark) Color.White.copy(alpha = 0.28f)
+                        else Color.Black.copy(alpha = 0.16f),
+                        radius = r,
+                        center = Offset(center, center),
+                        style = Stroke(width = 1.5f)
+                    )
+                }
+            }
+            // 块标签：名字前两字 + 条数，沿环定位
+            groups.forEachIndexed { index, group ->
+                val midAngle = Math.toRadians(
+                    (-90f + rotation + index * sweep + sweep / 2f).toDouble()
+                )
+                val lx = center + ringMidR * cos(midAngle).toFloat()
+                val ly = center + ringMidR * sin(midAngle).toFloat()
+                val selected = group.key == selectedKey
+                Column(
+                    modifier = Modifier.offset(
+                        x = with(density) { (lx - sizePx * 0.11f).toDp() },
+                        y = with(density) { (ly - sizePx * 0.075f).toDp() }
+                    ).size(
+                        width = wheelSize * 0.22f,
+                        height = wheelSize * 0.15f
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        group.label.take(2),
+                        fontSize = if (selected) 16.sp else 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                    Text(
+                        "${group.members.size} 项",
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 1
+                    )
+                }
+            }
+            // 中心：选中块名称与条数
+            val selectedGroup = groups.firstOrNull { it.key == selectedKey }
+            Column(
+                modifier = Modifier.align(Alignment.Center)
+                    .size(wheelSize * 0.46f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (selectedGroup != null) {
+                    AssetTextIcon(selectedGroup.label, selectedGroup.type, size = 44)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        selectedGroup.label,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "${selectedGroup.members.size} 项 · 点块切换",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 转盘选中块面板：该块全部条目的账号密码列表。
+ * 非敏感字段直接显示；敏感字段默认遮蔽，显示/复制走指纹/锁屏验证。
+ * 点条目标题进原有详情（编辑/删除/收藏）。
+ */
+@Composable
+private fun VaultWheelPanel(
+    group: VaultWheelGroup,
+    todayEpochDay: Long,
+    allowCopy: Boolean,
+    onOpenMember: (AssetItem) -> Unit,
+    onToggleFavorite: (AssetItem) -> Unit,
+    onCopyField: (AssetItem, String, String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                group.label,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "共 ${group.members.size} 项",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        group.members.forEach { asset ->
+            VaultWheelMemberCard(
+                asset = asset,
+                groupLabel = group.label,
+                todayEpochDay = todayEpochDay,
+                allowCopy = allowCopy,
+                onOpen = { onOpenMember(asset) },
+                onToggleFavorite = { onToggleFavorite(asset) },
+                onCopyField = { label, value -> onCopyField(asset, label, value) }
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun VaultWheelMemberCard(
+    asset: AssetItem,
+    groupLabel: String,
+    todayEpochDay: Long,
+    allowCopy: Boolean,
+    onOpen: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onCopyField: (String, String) -> Unit
+) {
+    val sensitiveGate = rememberSensitiveGate()
+    var revealedKeys by remember(asset.id) { mutableStateOf<Set<String>>(emptySet()) }
+    val expiry = remember(asset, todayEpochDay) {
+        AssetLogic.expiryInfo(asset, todayEpochDay)
+    }
+    val visibleFields = asset.payload.fields.filter { it.value.isNotBlank() }
+    Box(
+        modifier = Modifier.fillMaxWidth().assetGlass()
+    ) {
+        AssetGlassTopHighlight()
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssetTextIcon(asset.title, asset.type, size = 40)
+                Spacer(Modifier.size(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f).clickable(onClick = onOpen)
+                ) {
+                    Text(
+                        asset.title.ifBlank { groupLabel },
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "${asset.type.label} · ${AssetLogic.summary(asset)}",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        if (asset.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (asset.isFavorite) "取消收藏" else "收藏",
+                        tint = if (asset.isFavorite) Color(0xFFFF9500)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = "查看详情",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(21.dp).clickable(onClick = onOpen)
+                )
+            }
+            if (expiry.badgeText != null) {
+                Spacer(Modifier.height(6.dp))
+                AssetExpiryBadge(expiry)
+            }
+            visibleFields.forEach { field ->
+                val revealed = !field.sensitive || field.key in revealedKeys
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        field.label,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.size(width = 76.dp, height = 20.dp)
+                    )
+                    Text(
+                        text = when {
+                            revealed -> field.value
+                            field.key == "cardNumber" ->
+                                AssetLogic.maskCardNumber(field.value)
+                            else -> AssetLogic.maskValue(field.value)
+                        },
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (field.sensitive) {
+                        IconButton(
+                            onClick = {
+                                if (field.key in revealedKeys) {
+                                    revealedKeys = revealedKeys - field.key
+                                } else {
+                                    sensitiveGate("查看${field.label}") {
+                                        revealedKeys = revealedKeys + field.key
+                                    }
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                if (revealed) Icons.Rounded.VisibilityOff
+                                else Icons.Rounded.Visibility,
+                                contentDescription = if (revealed) "隐藏" else "显示",
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    if (!field.sensitive || allowCopy) {
+                        IconButton(
+                            onClick = {
+                                if (field.sensitive) {
+                                    sensitiveGate("复制${field.label}") {
+                                        onCopyField(field.label, field.value)
+                                    }
+                                } else {
+                                    onCopyField(field.label, field.value)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = "复制${field.label}",
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

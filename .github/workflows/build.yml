@@ -16,13 +16,11 @@ jobs:
         run: |
           python3 - << 'PYEOF'
           import base64, os, glob, urllib.request
-          # 未改动的二进制资源（启动图、字体、gradle-wrapper 等）从原项目仓库拉取
           upstream = ['android/gradle/wrapper/gradle-wrapper.jar']
           for path in upstream:
               os.makedirs(os.path.dirname(path), exist_ok=True)
               url = 'https://raw.githubusercontent.com/nexen33/LaClaveApp/main/' + path
               urllib.request.urlretrieve(url, path)
-          # 本项目新图标（base64 分片）
           seen = set()
           for fn in sorted(glob.glob('scripts/icons_*.b64')):
               for line in open(fn):
@@ -32,12 +30,12 @@ jobs:
                   seen.add(path)
                   open(path, mode).write(base64.b64decode(data))
           PYEOF
-                - name: Decode signing keystore
+      - name: Decode signing keystore
         run: echo "${{ secrets.MENGFUQIAO_KEYSTORE_BASE64 }}" | base64 -d > android/mengfuqiao-signing.keystore
-       - name: Build debug APK
+      - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
-             env:
+        env:
           MENGFUQIAO_KEYSTORE_PASSWORD: ${{ secrets.MENGFUQIAO_KEYSTORE_PASSWORD }}
           MENGFUQIAO_KEY_PASSWORD: ${{ secrets.MENGFUQIAO_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4

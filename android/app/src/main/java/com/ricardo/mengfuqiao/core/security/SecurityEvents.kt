@@ -5,8 +5,13 @@ package com.ricardo.mengfuqiao.core.security
  * 银行卡号/证件号/主密钥/DEK/解密后的记录内容（任务书日志与事件要求）。
  */
 enum class SecurityEventType(val label: String) {
+    // 历史事件类型保留以便旧记录如实展示；主密码已下线，不再产生新记录
+    // （存量过渡那一次旧主密码验证除外）
     UNLOCK_SUCCESS_MASTER("主密码解锁成功"),
     UNLOCK_SUCCESS_BIOMETRIC("指纹解锁成功"),
+    UNLOCK_SUCCESS_DEVICE("指纹/锁屏密码解锁成功"),
+    DEVICE_AUTH_BOUND("绑定指纹和锁屏密码"),
+    LEGACY_TRANSITION_COMPLETED("完成一次性过渡（改用指纹和锁屏密码）"),
     UNLOCK_FAILED("解锁失败"),
     AUTO_LOCKED("自动锁定"),
     MASTER_PASSWORD_SET("设置主密码"),

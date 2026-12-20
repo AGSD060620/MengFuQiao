@@ -1,6 +1,7 @@
 package com.ricardo.mengfuqiao.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,10 +57,27 @@ fun AboutDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MengFuQiaoLogo(
-                color = primaryText,
-                modifier = Modifier.size(width = 96.dp, height = 68.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(width = 128.dp, height = 96.dp)
+                    .glassPanel(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(28.dp),
+                        elevation = 8.dp,
+                        brush = glassCardBrush(isDark)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassTopHighlight(
+                    isDark = isDark,
+                    horizontalPadding = 28.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                MengFuQiaoLogo(
+                    color = primaryText,
+                    modifier = Modifier.size(width = 96.dp, height = 68.dp)
+                )
+            }
             Text(
                 text = "梦浮桥",
                 fontSize = dimens.text3xl,
@@ -103,20 +122,42 @@ fun AboutDialog(
 
         Spacer(Modifier.height(22.dp))
 
+        val closeShape = RoundedCornerShape(16.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFE5E5E5))
-                .jellyClickable(enabled = isOpen, onClick = onDismiss)
-                .padding(vertical = 12.dp),
+                .shadow(
+                    elevation = 6.dp,
+                    shape = closeShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+                )
+                .clip(closeShape)
+                .background(
+                    glassButtonBrush(
+                        if (isDark) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            Color(0xFFE5E5E5)
+                        }
+                    )
+                )
+                .border(1.dp, glassEdgeBrush(isDark), closeShape)
+                .jellyClickable(enabled = isOpen, onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
+            GlassTopHighlight(
+                isDark = isDark,
+                horizontalPadding = 16.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
             Text(
                 text = "关闭",
                 fontSize = dimens.textSm,
                 fontWeight = LaClaveBoldWeight,
-                color = primaryText
+                color = primaryText,
+                modifier = Modifier.padding(vertical = 12.dp)
             )
         }
     }

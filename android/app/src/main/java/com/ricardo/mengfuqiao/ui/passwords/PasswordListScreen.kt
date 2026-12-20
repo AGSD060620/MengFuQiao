@@ -40,8 +40,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +57,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import com.ricardo.mengfuqiao.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -84,6 +87,176 @@ import com.ricardo.mengfuqiao.ui.components.rememberSensitiveGate
  * 同标题（trim 后相同）的多条在过滤后合并为一张堆叠卡，点开先列账号再进详情。
  * 搜索与筛选均在解锁态内存中对已解密列表运算，明文不落盘。
  */
+
+/**
+ * 磨砂玻璃质感（与底部 LiquidGlassTabBar 同一套手法）：
+ * 半透明上亮下沉渐变底 + 顶部高光渐变描边 + 柔和投影；
+ * 深色 #454545→#262626 半透明、浅色白→#F1F1F1 半透明，文字沿用主题色保证可读。
+ * 圆角统一：卡片/面板 20dp、搜索框 24dp、筛选 chips 18dp、输入框 16dp。
+ */
+private val PwGlassCardShape = RoundedCornerShape(20.dp)
+private val PwGlassChipShape = RoundedCornerShape(18.dp)
+
+@Composable
+private fun Modifier.pwGlass(
+    shape: Shape = PwGlassCardShape,
+    shadowElevation: Dp = 7.dp,
+    alphaScale: Float = 1f
+): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    fun a(v: Float) = (v * alphaScale).coerceIn(0f, 1f)
+    val brush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = a(0.62f)),
+                Color(0xFF333333).copy(alpha = a(0.55f)),
+                Color(0xFF262626).copy(alpha = a(0.60f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = a(0.82f)),
+                Color.White.copy(alpha = a(0.62f)),
+                Color(0xFFF1F1F1).copy(alpha = a(0.72f))
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        if (isDark) listOf(
+            Color.White.copy(alpha = 0.38f),
+            Color.White.copy(alpha = 0.10f),
+            Color.White.copy(alpha = 0.04f)
+        ) else listOf(
+            Color.White.copy(alpha = 0.95f),
+            Color(0xFF0D0D0D).copy(alpha = 0.06f),
+            Color(0xFF0D0D0D).copy(alpha = 0.10f)
+        )
+    )
+    return this
+        .shadow(
+            elevation = shadowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f)
+        )
+        .clip(shape)
+        .background(brush)
+        .border(1.dp, edge, shape)
+}
+
+/** 贴在玻璃卡片顶边内侧的一道细高光（同导航栏 innerHighlight） */
+@Composable
+private fun BoxScope.PwGlassTopHighlight() {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(horizontal = 28.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
+                        Color.Transparent
+                    )
+                )
+            )
+    )
+}
+
+/** 筛选 chip 玻璃层：未选中为磨砂玻璃，选中为主题色玻璃（顶部高光渐变 + 高光描边） */
+@Composable
+private fun Modifier.pwGlassChip(selected: Boolean, selectedColor: Color): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    val base = if (selected) {
+        Brush.verticalGradient(
+            listOf(selectedColor, selectedColor.copy(alpha = 0.90f))
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF454545).copy(alpha = 0.62f),
+                Color(0xFF2B2B2B).copy(alpha = 0.60f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.82f),
+                Color(0xFFF1F1F1).copy(alpha = 0.72f)
+            )
+        )
+    }
+    val edge = Brush.verticalGradient(
+        when {
+            selected -> listOf(
+                Color.White.copy(alpha = 0.55f),
+                selectedColor.copy(alpha = 0.35f)
+            )
+            isDark -> listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.05f)
+            )
+            else -> listOf(
+                Color.White.copy(alpha = 0.95f),
+                Color(0xFF0D0D0D).copy(alpha = 0.10f)
+            )
+        }
+    )
+    return this
+        .shadow(
+            elevation = 3.dp,
+            shape = PwGlassChipShape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+        )
+        .clip(PwGlassChipShape)
+        .background(base)
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isDark) 0.12f else 0.28f),
+                    Color.Transparent
+                )
+            )
+        )
+        .border(1.dp, edge, PwGlassChipShape)
+}
+
+/** 搜索框/输入框玻璃配色：半透明容器 + 顶部高光感描边，文字/标签沿用主题色 */
+@Composable
+private fun pwGlassFieldColors() {
+    val isDark = LocalIsDarkTheme.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = if (isDark) Color(0xFF383838).copy(alpha = 0.72f)
+            else Color.White.copy(alpha = 0.78f),
+        unfocusedContainerColor = if (isDark) Color(0xFF333333).copy(alpha = 0.58f)
+            else Color.White.copy(alpha = 0.62f),
+        focusedBorderColor = if (isDark) Color.White.copy(alpha = 0.45f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.28f),
+        unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.16f)
+            else Color(0xFF0D0D0D).copy(alpha = 0.10f)
+    )
+}
+
+/** 搜索框柔和投影（形状与框体一致） */
+@Composable
+private fun Modifier.pwGlassFieldShadow(shape: Shape): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    return this.shadow(
+        elevation = 5.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+    )
+}
+
 private enum class ListSheet { NONE, CATEGORY, TAG, SORT, MANAGE_CATEGORY }
 
 @Composable
@@ -176,20 +349,16 @@ fun PasswordListScreen(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = Color.Transparent
-                ),
+                colors = pwGlassFieldColors(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                    .pwGlassFieldShadow(RoundedCornerShape(24.dp))
             )
 
             // ---- 筛选 / 排序入口 ----
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -371,7 +540,8 @@ fun PasswordListScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         siblings.forEach { sibling ->
@@ -387,7 +557,8 @@ fun PasswordListScreen(
                 if (note.tags.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         note.tags.forEach { tag ->
@@ -407,13 +578,7 @@ fun PasswordListScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            0.75.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                            RoundedCornerShape(18.dp)
-                        )
+                        .pwGlass(shadowElevation = 4.dp)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text("账号", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -563,22 +728,36 @@ fun PasswordListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                categoryNames.forEach { name ->
-                    val count = notes.count { it.category == name }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                if (categoryNames.isNotEmpty()) {
+                    Column(
                         modifier = Modifier.fillMaxWidth()
-                            .clickable {
-                                filter = VaultFilter.Category(name)
-                                sheet = ListSheet.NONE
-                            }
-                            .padding(vertical = 12.dp)
+                            .pwGlass(shadowElevation = 4.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
-                        Text(name, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        Text(
-                            "$count 条",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        categoryNames.forEachIndexed { index, name ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                        .copy(alpha = 0.55f)
+                                )
+                            }
+                            val count = notes.count { it.category == name }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable {
+                                        filter = VaultFilter.Category(name)
+                                        sheet = ListSheet.NONE
+                                    }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Text(name, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    "$count 条",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -598,24 +777,38 @@ fun PasswordListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                allTags.forEach { tag ->
-                    val count = notes.count { n ->
-                        n.tags.any { it.equals(tag, ignoreCase = true) }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                if (allTags.isNotEmpty()) {
+                    Column(
                         modifier = Modifier.fillMaxWidth()
-                            .clickable {
-                                filter = VaultFilter.Tag(tag)
-                                sheet = ListSheet.NONE
-                            }
-                            .padding(vertical = 12.dp)
+                            .pwGlass(shadowElevation = 4.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
-                        Text("#$tag", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        Text(
-                            "$count 条",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        allTags.forEachIndexed { index, tag ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                        .copy(alpha = 0.55f)
+                                )
+                            }
+                            val count = notes.count { n ->
+                                n.tags.any { it.equals(tag, ignoreCase = true) }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable {
+                                        filter = VaultFilter.Tag(tag)
+                                        sheet = ListSheet.NONE
+                                    }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Text("#$tag", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    "$count 条",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -627,18 +820,30 @@ fun PasswordListScreen(
             ) {
                 Text("排序方式", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                VaultSortMode.entries.forEach { mode ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                            .clickable {
-                                onSortModeChange(mode)
-                                sheet = ListSheet.NONE
-                            }
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Text(mode.label, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        if (mode == sortMode) Text("✓", fontSize = 16.sp)
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .pwGlass(shadowElevation = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    VaultSortMode.entries.forEachIndexed { index, mode ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant
+                                    .copy(alpha = 0.55f)
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    onSortModeChange(mode)
+                                    sheet = ListSheet.NONE
+                                }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(mode.label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            if (mode == sortMode) Text("✓", fontSize = 16.sp)
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -679,10 +884,13 @@ fun PasswordListScreen(
                     items(BrandIcons.ALL) { brand ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable {
-                                showBrandPicker = false
-                                onAddWithBrand(brand)
-                            }
+                            modifier = Modifier
+                                .pwGlass(RoundedCornerShape(16.dp), shadowElevation = 3.dp)
+                                .clickable {
+                                    showBrandPicker = false
+                                    onAddWithBrand(brand)
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp)
                         ) {
                             BrandIconView(title = brand.name, fallbackColorHex = null, size = 46.dp, iconId = brand.id)
                             Spacer(Modifier.height(6.dp))
@@ -719,12 +927,6 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
         animationSpec = tween(durationMillis = 180),
         label = "pw_chip_bg"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-        animationSpec = tween(durationMillis = 180),
-        label = "pw_chip_border"
-    )
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
         else MaterialTheme.colorScheme.onSurface,
@@ -733,9 +935,7 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(18.dp))
+            .pwGlassChip(selected, bgColor)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
@@ -764,8 +964,7 @@ private fun EmptyState(
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .pwGlass(CircleShape, shadowElevation = 5.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -819,7 +1018,8 @@ private fun CategoryManagerSheet(
                     onValueChange = { newName = it },
                     placeholder = { Text("新分类名称") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = pwGlassFieldColors(),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.size(10.dp))
@@ -851,7 +1051,8 @@ private fun CategoryManagerSheet(
                             value = renameText,
                             onValueChange = { renameText = it },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = pwGlassFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { renaming = null }) { Text("取消") }
@@ -881,7 +1082,9 @@ private fun CategoryManagerSheet(
                     }
                     else -> Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .pwGlass(shadowElevation = 3.dp)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(name, fontSize = 16.sp)
@@ -962,7 +1165,11 @@ private fun PasswordHistorySection(
     }
     history.forEach { entry ->
         val revealed = entry.id in revealedIds
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                .pwGlass(shadowElevation = 3.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
             Text(
                 java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
                     .format(java.util.Date(entry.changedAt)) + " 替换",
@@ -1083,16 +1290,10 @@ private fun groupNoteStacks(visibleNotes: List<PassNoteDto>): List<NoteStack> =
 @Composable
 private fun StackLayer(modifier: Modifier, containerAlpha: Float) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = containerAlpha)
-            )
-            .border(
-                0.75.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                RoundedCornerShape(20.dp)
-            )
+        modifier = modifier.pwGlass(
+            shadowElevation = 0.dp,
+            alphaScale = 0.45f + 0.55f * containerAlpha
+        )
     )
 }
 
@@ -1128,23 +1329,14 @@ private fun NoteStackCard(
                 containerAlpha = 0.7f
             )
         }
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = if (stacked) 10.dp else 0.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .pwGlass()
                 .clickable { onClick() }
-                .border(
-                    0.75.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                    RoundedCornerShape(20.dp)
-                ),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
+            PwGlassTopHighlight()
             Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth()
@@ -1178,8 +1370,7 @@ private fun NoteStackCard(
                         if (stacked) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .pwGlass(RoundedCornerShape(10.dp), shadowElevation = 2.dp)
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -1281,13 +1472,7 @@ private fun AccountStackSheet(
                     .fillMaxWidth()
                     .heightIn(max = 440.dp)
                     .verticalScroll(rememberScrollState())
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(
-                        0.75.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                        RoundedCornerShape(18.dp)
-                    )
+                    .pwGlass(shadowElevation = 4.dp)
             ) {
                 stack.members.forEachIndexed { index, member ->
                     if (index > 0) {

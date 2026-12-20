@@ -62,8 +62,8 @@ private data class GlassTab(
 )
 
 private val GlassTabs = listOf(
-    GlassTab(MainTab.HOME, "密码", Icons.Rounded.Lock),
-    GlassTab(MainTab.VAULT, "保险库", Icons.Rounded.Shield),
+    GlassTab(MainTab.HOME, "浮生", Icons.Rounded.Lock),
+    GlassTab(MainTab.VAULT, "若梦", Icons.Rounded.Shield),
     GlassTab(MainTab.SETTINGS, "我", Icons.Rounded.Person)
 )
 

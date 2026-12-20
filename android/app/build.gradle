@@ -16,8 +16,8 @@ android {
         applicationId ="com.ricardo.mengfuqiao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 23
-        versionName "2.1.0"
+        versionCode 24
+        versionName "2.1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -45,8 +45,33 @@ android {
         }
     }
 
+    // 固定签名：GitHub Actions 每次构建默认生成新 debug keystore，
+    // 签名逐版不同导致无法覆盖安装（真机报「包名冲突」）。
+    // CI 通过 Secrets 注入固定 keystore（见 README 签名说明），
+    // 本地把 keystore 放 android/mengfuqiao-signing.keystore 并设
+    // 环境变量即可；都没有时回退默认 debug 签名（仅本地调试）。
+    signingConfigs {
+        fixed {
+            def ksPath = System.getenv("MENGFUQIAO_KEYSTORE") ?: "$rootDir/mengfuqiao-signing.keystore"
+            if (file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("MENGFUQIAO_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MENGFUQIAO_KEY_ALIAS") ?: "mengfuqiao"
+                keyPassword System.getenv("MENGFUQIAO_KEY_PASSWORD") ?: System.getenv("MENGFUQIAO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (file(System.getenv("MENGFUQIAO_KEYSTORE") ?: "$rootDir/mengfuqiao-signing.keystore").exists()) {
+                signingConfig signingConfigs.fixed
+            }
+        }
         release {
+            if (file(System.getenv("MENGFUQIAO_KEYSTORE") ?: "$rootDir/mengfuqiao-signing.keystore").exists()) {
+                signingConfig signingConfigs.fixed
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

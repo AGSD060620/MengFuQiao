@@ -1,6 +1,5 @@
 package com.ricardo.mengfuqiao.data.backup
 
-import com.ricardo.mengfuqiao.core.autofill.UriNormalizer
 import com.ricardo.mengfuqiao.core.crypto.PassNoteDto
 import com.ricardo.mengfuqiao.data.vault.ASSET_CATEGORY_NAME
 import com.ricardo.mengfuqiao.data.vault.LOGIN_ITEM_TYPE
@@ -49,7 +48,7 @@ object RestoreLogic {
             "备份数据结构校验失败，拒绝恢复：${problems.first()}"
         }
         val finalNotes = when (mode) {
-            RestoreMode.MERGE -> mergeNotesPreservingUris(current, imported, nowMs)
+            RestoreMode.MERGE -> mergeNotes(current, imported, nowMs)
             RestoreMode.REPLACE -> imported.map { normalizeImported(it) }
         }
         val finalProblems = BackupCryptoService.validateImportedNotes(finalNotes)
@@ -78,7 +77,11 @@ object RestoreLogic {
         )
     }
 
-    /** 完全替换模式的导入条目规范化：资产归系统分类、URI/历史/标签清理 */
+    /**
+     * 完全替换模式的导入条目规范化：资产归系统分类、历史/标签清理。
+     * 旧备份条目中的 uris（自动填充关联，已删除功能）一律忽略置空，
+     * 导入不崩、其余字段照常恢复。
+     */
     fun normalizeImported(item: PassNoteDto): PassNoteDto {
         val isLogin = item.itemType == LOGIN_ITEM_TYPE
         return item.copy(
@@ -95,12 +98,7 @@ object RestoreLogic {
                 item.category.isBlank() -> "未分类"
                 else -> item.category
             },
-            uris = if (isLogin) {
-                item.uris.mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
-                    .distinct()
-            } else {
-                emptyList()
-            },
+            uris = emptyList(),
             passwordHistory = if (isLogin) {
                 PasswordHistoryLogic.capped(item.passwordHistory)
             } else {
@@ -112,11 +110,11 @@ object RestoreLogic {
     }
 
     /**
-     * 合并外部/老版本备份时保留同 id 条目的本地既有 URI 绑定
-     * （绝不被老备份空列表清空）；同 id 类型不一致保留本地条目，
+     * 合并外部/老版本备份：同 id 类型不一致保留本地条目，
      * 绝不跨类型覆盖导致 payload 丢失（阶段5/6 规则延续）。
+     * 旧备份的 uris 关联数据忽略（自动填充已删除）。
      */
-    fun mergeNotesPreservingUris(
+    fun mergeNotes(
         existingNotes: List<PassNoteDto>,
         importedNotes: List<PassNoteDto>,
         nowMs: Long = System.currentTimeMillis()
@@ -127,9 +125,6 @@ object RestoreLogic {
             if (idx >= 0) {
                 val existing = merged[idx]
                 if (existing.itemType != item.itemType) continue
-                val combinedUris = (existing.uris + item.uris)
-                    .mapNotNull { UriNormalizer.normalizeAnyUri(it)?.first }
-                    .distinct()
                 val overwriteArchive =
                     PasswordHistoryLogic.archiveOnImportOverwrite(
                         localPassword = existing.password,
@@ -142,7 +137,6 @@ object RestoreLogic {
                     item.passwordHistory + listOfNotNull(overwriteArchive)
                 )
                 merged[idx] = normalizeImported(item).copy(
-                    uris = combinedUris,
                     passwordHistory = if (item.itemType == LOGIN_ITEM_TYPE) {
                         mergedHistory
                     } else {

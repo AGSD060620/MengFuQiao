@@ -33,6 +33,8 @@ enum class BiometricAvailability {
  * 的 CryptoObject 不支持 DEVICE_CREDENTIAL，只能强指纹，文案须如实说明。
  * 无 CryptoObject 的 authenticateLegacyGate 仅保留给旧 key_wrap 存量过渡的
  * 第一步 UI 认证，之后立即 v2 包裹并清除旧路径。
+ * authenticateGate 为解锁后查看/复制明文密码等敏感动作的二次门控：
+ * 数据已在内存解密，门控只确认本人，取消/失败绝不执行动作。
  */
 object BiometricAuthHelper {
 
@@ -168,6 +170,84 @@ object BiometricAuthHelper {
         try {
             BiometricPrompt(activity, executor, callback)
                 .authenticate(builder.build(), BiometricPrompt.CryptoObject(cipher))
+        } catch (_: Exception) {
+            isPromptActive.set(false)
+            onError(BiometricPrompt.ERROR_HW_UNAVAILABLE, "指纹或锁屏密码不可用")
+        }
+    }
+
+    /**
+     * 解锁后敏感动作的通用门控（无 CryptoObject）：查看明文密码、复制密码、
+     * 显示/复制保险库敏感字段与历史密码、显示 TOTP 密钥前先验证本人。
+     * API 30+ 指纹或锁屏密码任一（系统自带锁屏入口，不设负按钮）；
+     * API < 30 BiometricPrompt 不能组合锁屏密码，只能强指纹 +「取消」。
+     * 验证不可用、取消或失败都走 onError，调用方不得执行动作（保持遮蔽）。
+     */
+    fun authenticateGate(
+        activity: FragmentActivity,
+        title: String,
+        onSuccess: () -> Unit,
+        onError: (errorCode: Int, errString: CharSequence) -> Unit
+    ) {
+        val manager = BiometricManager.from(activity)
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onError(
+                BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                    hasDeviceCredential(activity)
+                ) {
+                    "当前系统版本（Android 10 及以下）只能用指纹验证，请录入指纹后重试"
+                } else {
+                    "未检测到可用的指纹或锁屏密码，请先在系统设置中设置锁屏密码（或录入指纹）"
+                }
+            )
+            return
+        }
+        if (!isPromptActive.compareAndSet(false, true)) {
+            onError(BiometricPrompt.ERROR_CANCELED, "验证已在进行中")
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(activity)
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                isPromptActive.set(false)
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                isPromptActive.set(false)
+                onError(errorCode, errString)
+            }
+
+            override fun onAuthenticationFailed() {
+                // 系统弹窗会提示重试，直至用户取消或达到系统上限触发 onAuthenticationError
+            }
+        }
+
+        val builder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    "验证指纹或锁屏密码"
+                } else {
+                    "验证指纹"
+                }
+            )
+            .setAllowedAuthenticators(authenticators)
+        // 允许锁屏密码时系统自带入口，不能再设负按钮
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            builder.setNegativeButtonText("取消")
+        }
+
+        try {
+            BiometricPrompt(activity, executor, callback).authenticate(builder.build())
         } catch (_: Exception) {
             isPromptActive.set(false)
             onError(BiometricPrompt.ERROR_HW_UNAVAILABLE, "指纹或锁屏密码不可用")

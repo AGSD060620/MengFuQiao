@@ -1,0 +1,5682 @@
+{
+ "name": "AGSD 官方图标包",
+ "version": "2.2.0",
+ "description": "梦浮桥 v2.2.0 新增 584 个主流应用图标（Simple Icons CC0 + theSVG MIT，商标归各自权利人，仅作标识用途）",
+ "icons": [
+  {
+   "file": "icons/1160.webp",
+   "name": "Messenger",
+   "aliases": [
+    "facebook messenger",
+    "#1160",
+    "1160"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1161.webp",
+   "name": "Skype",
+   "aliases": [
+    "#1161",
+    "1161"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1162.webp",
+   "name": "Microsoft Teams",
+   "aliases": [
+    "teams",
+    "#1162",
+    "1162"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1163.webp",
+   "name": "Google Meet",
+   "aliases": [
+    "meet",
+    "#1163",
+    "1163"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1164.webp",
+   "name": "Outlook",
+   "aliases": [
+    "outlook邮箱",
+    "#1164",
+    "1164"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1165.webp",
+   "name": "Yahoo Mail",
+   "aliases": [
+    "雅虎邮箱",
+    "#1165",
+    "1165"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1166.webp",
+   "name": "Gmail",
+   "aliases": [
+    "谷歌邮箱",
+    "#1166",
+    "1166"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1167.webp",
+   "name": "iCloud Mail",
+   "aliases": [
+    "icloud邮箱",
+    "#1167",
+    "1167"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1168.webp",
+   "name": "Proton Mail",
+   "aliases": [
+    "#1168",
+    "1168"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1169.webp",
+   "name": "网易企业邮箱",
+   "aliases": [
+    "#1169",
+    "1169"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1170.webp",
+   "name": "阿里邮箱",
+   "aliases": [
+    "aliyun mail",
+    "#1170",
+    "1170"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1171.webp",
+   "name": "飞书邮箱",
+   "aliases": [
+    "#1171",
+    "1171"
+   ],
+   "category": "邮箱"
+  },
+  {
+   "file": "icons/1172.webp",
+   "name": "Mastodon",
+   "aliases": [
+    "长毛象",
+    "#1172",
+    "1172"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1173.webp",
+   "name": "Bluesky",
+   "aliases": [
+    "#1173",
+    "1173"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1174.webp",
+   "name": "VK",
+   "aliases": [
+    "#1174",
+    "1174"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1175.webp",
+   "name": "Odnoklassniki",
+   "aliases": [
+    "ok.ru",
+    "#1175",
+    "1175"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1176.webp",
+   "name": "Weverse",
+   "aliases": [
+    "#1176",
+    "1176"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1177.webp",
+   "name": "小宇宙",
+   "aliases": [
+    "xiaoyuzhou",
+    "#1177",
+    "1177"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1178.webp",
+   "name": "即刻",
+   "aliases": [
+    "jike",
+    "#1178",
+    "1178"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1179.webp",
+   "name": "Soul",
+   "aliases": [
+    "soul app",
+    "#1179",
+    "1179"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1180.webp",
+   "name": "探探",
+   "aliases": [
+    "tantan",
+    "#1180",
+    "1180"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1181.webp",
+   "name": "陌陌",
+   "aliases": [
+    "momo",
+    "#1181",
+    "1181"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1182.webp",
+   "name": "Blued",
+   "aliases": [
+    "#1182",
+    "1182"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1183.webp",
+   "name": "知乎盐选",
+   "aliases": [
+    "#1183",
+    "1183"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1184.webp",
+   "name": "豆瓣",
+   "aliases": [
+    "#1184",
+    "1184"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1185.webp",
+   "name": "贴吧",
+   "aliases": [
+    "百度贴吧",
+    "tieba",
+    "#1185",
+    "1185"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1186.webp",
+   "name": "虎扑",
+   "aliases": [
+    "hupu",
+    "#1186",
+    "1186"
+   ],
+   "category": "社交"
+  },
+  {
+   "file": "icons/1187.webp",
+   "name": "懂车帝",
+   "aliases": [
+    "dongchedi",
+    "#1187",
+    "1187"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1188.webp",
+   "name": "汽车之家",
+   "aliases": [
+    "autohome",
+    "#1188",
+    "1188"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1189.webp",
+   "name": "Hulu",
+   "aliases": [
+    "#1189",
+    "1189"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1190.webp",
+   "name": "Disney+",
+   "aliases": [
+    "disney plus",
+    "迪士尼",
+    "#1190",
+    "1190"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1191.webp",
+   "name": "HBO Max",
+   "aliases": [
+    "hbo",
+    "#1191",
+    "1191"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1192.webp",
+   "name": "Prime Video",
+   "aliases": [
+    "亚马逊视频",
+    "#1192",
+    "1192"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1193.webp",
+   "name": "Apple TV",
+   "aliases": [
+    "apple tv+",
+    "#1193",
+    "1193"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1194.webp",
+   "name": "Paramount+",
+   "aliases": [
+    "#1194",
+    "1194"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1195.webp",
+   "name": "Crunchyroll",
+   "aliases": [
+    "#1195",
+    "1195"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1196.webp",
+   "name": "西瓜视频",
+   "aliases": [
+    "xigua",
+    "#1196",
+    "1196"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1197.webp",
+   "name": "好看视频",
+   "aliases": [
+    "#1197",
+    "1197"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1198.webp",
+   "name": "微视",
+   "aliases": [
+    "weishi",
+    "#1198",
+    "1198"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1199.webp",
+   "name": "全民K歌",
+   "aliases": [
+    "kg",
+    "#1199",
+    "1199"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1200.webp",
+   "name": "唱吧",
+   "aliases": [
+    "changba",
+    "#1200",
+    "1200"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1201.webp",
+   "name": "斗鱼",
+   "aliases": [
+    "douyu",
+    "#1201",
+    "1201"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1202.webp",
+   "name": "虎牙",
+   "aliases": [
+    "huya",
+    "#1202",
+    "1202"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1203.webp",
+   "name": "YY直播",
+   "aliases": [
+    "yy",
+    "#1203",
+    "1203"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1204.webp",
+   "name": "映客",
+   "aliases": [
+    "inke",
+    "#1204",
+    "1204"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1205.webp",
+   "name": "花椒直播",
+   "aliases": [
+    "#1205",
+    "1205"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1206.webp",
+   "name": "AcFun",
+   "aliases": [
+    "a站",
+    "#1206",
+    "1206"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1207.webp",
+   "name": "咪咕视频",
+   "aliases": [
+    "migu",
+    "#1207",
+    "1207"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1208.webp",
+   "name": "PP视频",
+   "aliases": [
+    "#1208",
+    "1208"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1209.webp",
+   "name": "搜狐视频",
+   "aliases": [
+    "sohu",
+    "#1209",
+    "1209"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1210.webp",
+   "name": "乐视视频",
+   "aliases": [
+    "le",
+    "#1210",
+    "1210"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1211.webp",
+   "name": "CCTV",
+   "aliases": [
+    "央视",
+    "央视频",
+    "#1211",
+    "1211"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1212.webp",
+   "name": "Apple Music",
+   "aliases": [
+    "苹果音乐",
+    "#1212",
+    "1212"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1213.webp",
+   "name": "YouTube Music",
+   "aliases": [
+    "#1213",
+    "1213"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1214.webp",
+   "name": "Tidal",
+   "aliases": [
+    "#1214",
+    "1214"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1215.webp",
+   "name": "Deezer",
+   "aliases": [
+    "#1215",
+    "1215"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1216.webp",
+   "name": "Amazon Music",
+   "aliases": [
+    "#1216",
+    "1216"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1217.webp",
+   "name": "酷狗音乐",
+   "aliases": [
+    "kugou",
+    "#1217",
+    "1217"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1218.webp",
+   "name": "酷我音乐",
+   "aliases": [
+    "kuwo",
+    "#1218",
+    "1218"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1219.webp",
+   "name": "咪咕音乐",
+   "aliases": [
+    "#1219",
+    "1219"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1220.webp",
+   "name": "千千音乐",
+   "aliases": [
+    "百度音乐",
+    "#1220",
+    "1220"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1221.webp",
+   "name": "汽水音乐",
+   "aliases": [
+    "qishui",
+    "#1221",
+    "1221"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1222.webp",
+   "name": "波点音乐",
+   "aliases": [
+    "#1222",
+    "1222"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1223.webp",
+   "name": "Audible",
+   "aliases": [
+    "有声书",
+    "#1223",
+    "1223"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1224.webp",
+   "name": "Pocket Casts",
+   "aliases": [
+    "#1224",
+    "1224"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1225.webp",
+   "name": "荔枝FM",
+   "aliases": [
+    "lizhi",
+    "#1225",
+    "1225"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1226.webp",
+   "name": "蜻蜓FM",
+   "aliases": [
+    "qingting",
+    "#1226",
+    "1226"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1227.webp",
+   "name": "得到",
+   "aliases": [
+    "dedao",
+    "#1227",
+    "1227"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1228.webp",
+   "name": "樊登读书",
+   "aliases": [
+    "帆书",
+    "#1228",
+    "1228"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1229.webp",
+   "name": "AliExpress",
+   "aliases": [
+    "速卖通",
+    "#1229",
+    "1229"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1230.webp",
+   "name": "SHEIN",
+   "aliases": [
+    "希音",
+    "#1230",
+    "1230"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1231.webp",
+   "name": "Temu",
+   "aliases": [
+    "#1231",
+    "1231"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1232.webp",
+   "name": "Shopee",
+   "aliases": [
+    "虾皮",
+    "#1232",
+    "1232"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1233.webp",
+   "name": "Lazada",
+   "aliases": [
+    "#1233",
+    "1233"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1234.webp",
+   "name": "Walmart",
+   "aliases": [
+    "沃尔玛",
+    "#1234",
+    "1234"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1235.webp",
+   "name": "Costco",
+   "aliases": [
+    "开市客",
+    "#1235",
+    "1235"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1236.webp",
+   "name": "Best Buy",
+   "aliases": [
+    "百思买",
+    "#1236",
+    "1236"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1237.webp",
+   "name": "苏宁易购",
+   "aliases": [
+    "suning",
+    "#1237",
+    "1237"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1238.webp",
+   "name": "国美",
+   "aliases": [
+    "gome",
+    "#1238",
+    "1238"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1239.webp",
+   "name": "唯品会",
+   "aliases": [
+    "vipshop",
+    "#1239",
+    "1239"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1240.webp",
+   "name": "当当",
+   "aliases": [
+    "dangdang",
+    "#1240",
+    "1240"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1241.webp",
+   "name": "网易严选",
+   "aliases": [
+    "yanxuan",
+    "#1241",
+    "1241"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1242.webp",
+   "name": "小米有品",
+   "aliases": [
+    "youpin",
+    "#1242",
+    "1242"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1243.webp",
+   "name": "得物",
+   "aliases": [
+    "dewu",
+    "毒",
+    "#1243",
+    "1243"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1244.webp",
+   "name": "转转",
+   "aliases": [
+    "zhuanzhuan",
+    "#1244",
+    "1244"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1245.webp",
+   "name": "找靓机",
+   "aliases": [
+    "#1245",
+    "1245"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1246.webp",
+   "name": "爱回收",
+   "aliases": [
+    "aihuishou",
+    "#1246",
+    "1246"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1247.webp",
+   "name": "1688",
+   "aliases": [
+    "阿里巴巴批发",
+    "#1247",
+    "1247"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1248.webp",
+   "name": "盒马",
+   "aliases": [
+    "盒马鲜生",
+    "hema",
+    "#1248",
+    "1248"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1249.webp",
+   "name": "叮咚买菜",
+   "aliases": [
+    "dingdong",
+    "#1249",
+    "1249"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1250.webp",
+   "name": "每日优鲜",
+   "aliases": [
+    "#1250",
+    "1250"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1251.webp",
+   "name": "朴朴超市",
+   "aliases": [
+    "pupu",
+    "#1251",
+    "1251"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1252.webp",
+   "name": "多点",
+   "aliases": [
+    "dmall",
+    "#1252",
+    "1252"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1253.webp",
+   "name": "大润发",
+   "aliases": [
+    "rt-mart",
+    "#1253",
+    "1253"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1254.webp",
+   "name": "永辉超市",
+   "aliases": [
+    "yonghui",
+    "#1254",
+    "1254"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1255.webp",
+   "name": "山姆会员商店",
+   "aliases": [
+    "sams club",
+    "#1255",
+    "1255"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1256.webp",
+   "name": "麦德龙",
+   "aliases": [
+    "metro",
+    "#1256",
+    "1256"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1257.webp",
+   "name": "华润万家",
+   "aliases": [
+    "#1257",
+    "1257"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1258.webp",
+   "name": "瑞幸咖啡",
+   "aliases": [
+    "luckin",
+    "#1258",
+    "1258"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1259.webp",
+   "name": "蜜雪冰城",
+   "aliases": [
+    "mixue",
+    "#1259",
+    "1259"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1260.webp",
+   "name": "喜茶",
+   "aliases": [
+    "heytea",
+    "#1260",
+    "1260"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1261.webp",
+   "name": "奈雪的茶",
+   "aliases": [
+    "nayuki",
+    "#1261",
+    "1261"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1262.webp",
+   "name": "肯德基",
+   "aliases": [
+    "kfc",
+    "#1262",
+    "1262"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1263.webp",
+   "name": "必胜客",
+   "aliases": [
+    "pizzahut",
+    "#1263",
+    "1263"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1264.webp",
+   "name": "汉堡王",
+   "aliases": [
+    "burger king",
+    "#1264",
+    "1264"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1265.webp",
+   "name": "达美乐",
+   "aliases": [
+    "dominos",
+    "#1265",
+    "1265"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1266.webp",
+   "name": "海底捞",
+   "aliases": [
+    "haidilao",
+    "#1266",
+    "1266"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1267.webp",
+   "name": "美团外卖",
+   "aliases": [
+    "#1267",
+    "1267"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1268.webp",
+   "name": "大众点评",
+   "aliases": [
+    "dianping",
+    "#1268",
+    "1268"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1269.webp",
+   "name": "口碑",
+   "aliases": [
+    "#1269",
+    "1269"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1270.webp",
+   "name": "云闪付",
+   "aliases": [
+    "unionpay",
+    "银联",
+    "#1270",
+    "1270"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1271.webp",
+   "name": "数字人民币",
+   "aliases": [
+    "e-cny",
+    "#1271",
+    "1271"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1272.webp",
+   "name": "京东金融",
+   "aliases": [
+    "京东白条",
+    "#1272",
+    "1272"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1273.webp",
+   "name": "蚂蚁财富",
+   "aliases": [
+    "#1273",
+    "1273"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1274.webp",
+   "name": "余额宝",
+   "aliases": [
+    "#1274",
+    "1274"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1275.webp",
+   "name": "天天基金",
+   "aliases": [
+    "tiantian",
+    "#1275",
+    "1275"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1276.webp",
+   "name": "东方财富",
+   "aliases": [
+    "eastmoney",
+    "#1276",
+    "1276"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1277.webp",
+   "name": "同花顺",
+   "aliases": [
+    "10jqka",
+    "#1277",
+    "1277"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1278.webp",
+   "name": "雪球",
+   "aliases": [
+    "xueqiu",
+    "#1278",
+    "1278"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1279.webp",
+   "name": "富途牛牛",
+   "aliases": [
+    "futu",
+    "#1279",
+    "1279"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1280.webp",
+   "name": "老虎证券",
+   "aliases": [
+    "tiger brokers",
+    "#1280",
+    "1280"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1281.webp",
+   "name": "华泰证券",
+   "aliases": [
+    "涨乐财富通",
+    "#1281",
+    "1281"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1282.webp",
+   "name": "中信证券",
+   "aliases": [
+    "citic securities",
+    "#1282",
+    "1282"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1283.webp",
+   "name": "国泰君安",
+   "aliases": [
+    "#1283",
+    "1283"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1284.webp",
+   "name": "招商证券",
+   "aliases": [
+    "#1284",
+    "1284"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1285.webp",
+   "name": "银河证券",
+   "aliases": [
+    "#1285",
+    "1285"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1286.webp",
+   "name": "广发证券",
+   "aliases": [
+    "#1286",
+    "1286"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1287.webp",
+   "name": "海通证券",
+   "aliases": [
+    "#1287",
+    "1287"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1288.webp",
+   "name": "平安证券",
+   "aliases": [
+    "#1288",
+    "1288"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1289.webp",
+   "name": "北京银行",
+   "aliases": [
+    "bank of beijing",
+    "#1289",
+    "1289"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1290.webp",
+   "name": "上海银行",
+   "aliases": [
+    "bank of shanghai",
+    "#1290",
+    "1290"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1291.webp",
+   "name": "南京银行",
+   "aliases": [
+    "#1291",
+    "1291"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1292.webp",
+   "name": "宁波银行",
+   "aliases": [
+    "#1292",
+    "1292"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1293.webp",
+   "name": "杭州银行",
+   "aliases": [
+    "#1293",
+    "1293"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1294.webp",
+   "name": "江苏银行",
+   "aliases": [
+    "#1294",
+    "1294"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1295.webp",
+   "name": "华夏银行",
+   "aliases": [
+    "huaxia",
+    "#1295",
+    "1295"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1296.webp",
+   "name": "广发银行",
+   "aliases": [
+    "cgb",
+    "#1296",
+    "1296"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1297.webp",
+   "name": "渤海银行",
+   "aliases": [
+    "#1297",
+    "1297"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1298.webp",
+   "name": "恒丰银行",
+   "aliases": [
+    "#1298",
+    "1298"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1299.webp",
+   "name": "浙商银行",
+   "aliases": [
+    "#1299",
+    "1299"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1300.webp",
+   "name": "徽商银行",
+   "aliases": [
+    "#1300",
+    "1300"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1301.webp",
+   "name": "微众银行",
+   "aliases": [
+    "webank",
+    "#1301",
+    "1301"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1302.webp",
+   "name": "网商银行",
+   "aliases": [
+    "mybank",
+    "#1302",
+    "1302"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1303.webp",
+   "name": "中国人寿",
+   "aliases": [
+    "china life",
+    "#1303",
+    "1303"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1304.webp",
+   "name": "中国平安",
+   "aliases": [
+    "ping an",
+    "#1304",
+    "1304"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1305.webp",
+   "name": "太平洋保险",
+   "aliases": [
+    "cpic",
+    "#1305",
+    "1305"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1306.webp",
+   "name": "中国人保",
+   "aliases": [
+    "picc",
+    "#1306",
+    "1306"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1307.webp",
+   "name": "新华保险",
+   "aliases": [
+    "#1307",
+    "1307"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1308.webp",
+   "name": "泰康保险",
+   "aliases": [
+    "taikang",
+    "#1308",
+    "1308"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1309.webp",
+   "name": "阳光保险",
+   "aliases": [
+    "#1309",
+    "1309"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1310.webp",
+   "name": "Mastercard",
+   "aliases": [
+    "万事达",
+    "#1310",
+    "1310"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1311.webp",
+   "name": "Visa",
+   "aliases": [
+    "#1311",
+    "1311"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1312.webp",
+   "name": "American Express",
+   "aliases": [
+    "运通",
+    "amex",
+    "#1312",
+    "1312"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1313.webp",
+   "name": "UnionPay",
+   "aliases": [
+    "银联",
+    "#1313",
+    "1313"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1314.webp",
+   "name": "JCB",
+   "aliases": [
+    "#1314",
+    "1314"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1315.webp",
+   "name": "Discover",
+   "aliases": [
+    "#1315",
+    "1315"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1316.webp",
+   "name": "Chase",
+   "aliases": [
+    "摩根大通",
+    "大通银行",
+    "#1316",
+    "1316"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1317.webp",
+   "name": "Bank of America",
+   "aliases": [
+    "美国银行",
+    "#1317",
+    "1317"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1318.webp",
+   "name": "Wells Fargo",
+   "aliases": [
+    "富国银行",
+    "#1318",
+    "1318"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1319.webp",
+   "name": "Citibank",
+   "aliases": [
+    "花旗银行",
+    "#1319",
+    "1319"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1320.webp",
+   "name": "HSBC",
+   "aliases": [
+    "汇丰银行",
+    "#1320",
+    "1320"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1321.webp",
+   "name": "Barclays",
+   "aliases": [
+    "巴克莱",
+    "#1321",
+    "1321"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1322.webp",
+   "name": "Deutsche Bank",
+   "aliases": [
+    "德意志银行",
+    "#1322",
+    "1322"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1323.webp",
+   "name": "BNP Paribas",
+   "aliases": [
+    "法国巴黎银行",
+    "#1323",
+    "1323"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1324.webp",
+   "name": "ING",
+   "aliases": [
+    "#1324",
+    "1324"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1325.webp",
+   "name": "Santander",
+   "aliases": [
+    "桑坦德",
+    "#1325",
+    "1325"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1326.webp",
+   "name": "UBS",
+   "aliases": [
+    "瑞银",
+    "#1326",
+    "1326"
+   ],
+   "category": "银行"
+  },
+  {
+   "file": "icons/1327.webp",
+   "name": "Goldman Sachs",
+   "aliases": [
+    "高盛",
+    "#1327",
+    "1327"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1328.webp",
+   "name": "Morgan Stanley",
+   "aliases": [
+    "摩根士丹利",
+    "大摩",
+    "#1328",
+    "1328"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1329.webp",
+   "name": "Fidelity",
+   "aliases": [
+    "富达",
+    "#1329",
+    "1329"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1330.webp",
+   "name": "Charles Schwab",
+   "aliases": [
+    "嘉信理财",
+    "#1330",
+    "1330"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1331.webp",
+   "name": "Interactive Brokers",
+   "aliases": [
+    "盈透证券",
+    "#1331",
+    "1331"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1332.webp",
+   "name": "eToro",
+   "aliases": [
+    "#1332",
+    "1332"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1333.webp",
+   "name": "Webull",
+   "aliases": [
+    "微牛",
+    "#1333",
+    "1333"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1334.webp",
+   "name": "TradingView",
+   "aliases": [
+    "#1334",
+    "1334"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1335.webp",
+   "name": "MetaMask",
+   "aliases": [
+    "小狐狸钱包",
+    "#1335",
+    "1335"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1336.webp",
+   "name": "Ledger",
+   "aliases": [
+    "#1336",
+    "1336"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1337.webp",
+   "name": "Trezor",
+   "aliases": [
+    "#1337",
+    "1337"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1338.webp",
+   "name": "Bitstamp",
+   "aliases": [
+    "#1338",
+    "1338"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1339.webp",
+   "name": "Gemini交易所",
+   "aliases": [
+    "#1339",
+    "1339"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1340.webp",
+   "name": "Crypto.com",
+   "aliases": [
+    "#1340",
+    "1340"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1341.webp",
+   "name": "MEXC",
+   "aliases": [
+    "抹茶",
+    "#1341",
+    "1341"
+   ],
+   "category": "金融"
+  },
+  {
+   "file": "icons/1342.webp",
+   "name": "百度地图",
+   "aliases": [
+    "baidu map",
+    "#1342",
+    "1342"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1343.webp",
+   "name": "腾讯地图",
+   "aliases": [
+    "#1343",
+    "1343"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1344.webp",
+   "name": "Google Maps",
+   "aliases": [
+    "谷歌地图",
+    "#1344",
+    "1344"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1345.webp",
+   "name": "Apple Maps",
+   "aliases": [
+    "苹果地图",
+    "#1345",
+    "1345"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1346.webp",
+   "name": "Waze",
+   "aliases": [
+    "#1346",
+    "1346"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1347.webp",
+   "name": "滴滴出行",
+   "aliases": [
+    "didi",
+    "#1347",
+    "1347"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1348.webp",
+   "name": "曹操出行",
+   "aliases": [
+    "caocao",
+    "#1348",
+    "1348"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1349.webp",
+   "name": "T3出行",
+   "aliases": [
+    "t3",
+    "#1349",
+    "1349"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1350.webp",
+   "name": "首汽约车",
+   "aliases": [
+    "#1350",
+    "1350"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1351.webp",
+   "name": "哈啰出行",
+   "aliases": [
+    "hellobike",
+    "#1351",
+    "1351"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1352.webp",
+   "name": "青桔单车",
+   "aliases": [
+    "#1352",
+    "1352"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1353.webp",
+   "name": "美团单车",
+   "aliases": [
+    "#1353",
+    "1353"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1354.webp",
+   "name": "飞猪",
+   "aliases": [
+    "fliggy",
+    "#1354",
+    "1354"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1355.webp",
+   "name": "同程旅行",
+   "aliases": [
+    "ly.com",
+    "#1355",
+    "1355"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1356.webp",
+   "name": "马蜂窝",
+   "aliases": [
+    "mafengwo",
+    "#1356",
+    "1356"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1357.webp",
+   "name": "途牛",
+   "aliases": [
+    "tuniu",
+    "#1357",
+    "1357"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1358.webp",
+   "name": "驴妈妈",
+   "aliases": [
+    "lvmama",
+    "#1358",
+    "1358"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1359.webp",
+   "name": "Agoda",
+   "aliases": [
+    "安可达",
+    "#1359",
+    "1359"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1360.webp",
+   "name": "Expedia",
+   "aliases": [
+    "#1360",
+    "1360"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1361.webp",
+   "name": "Hotels.com",
+   "aliases": [
+    "#1361",
+    "1361"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1362.webp",
+   "name": "Tripadvisor",
+   "aliases": [
+    "猫途鹰",
+    "#1362",
+    "1362"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1363.webp",
+   "name": "Skyscanner",
+   "aliases": [
+    "天巡",
+    "#1363",
+    "1363"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1364.webp",
+   "name": "Kayak",
+   "aliases": [
+    "#1364",
+    "1364"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1365.webp",
+   "name": "Lyft",
+   "aliases": [
+    "#1365",
+    "1365"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1366.webp",
+   "name": "Grab",
+   "aliases": [
+    "#1366",
+    "1366"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1367.webp",
+   "name": "Bolt",
+   "aliases": [
+    "#1367",
+    "1367"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1368.webp",
+   "name": "中国国航",
+   "aliases": [
+    "air china",
+    "#1368",
+    "1368"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1369.webp",
+   "name": "东方航空",
+   "aliases": [
+    "china eastern",
+    "#1369",
+    "1369"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1370.webp",
+   "name": "南方航空",
+   "aliases": [
+    "china southern",
+    "#1370",
+    "1370"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1371.webp",
+   "name": "海南航空",
+   "aliases": [
+    "hainan airlines",
+    "#1371",
+    "1371"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1372.webp",
+   "name": "深圳航空",
+   "aliases": [
+    "shenzhen airlines",
+    "#1372",
+    "1372"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1373.webp",
+   "name": "厦门航空",
+   "aliases": [
+    "xiamen airlines",
+    "#1373",
+    "1373"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1374.webp",
+   "name": "四川航空",
+   "aliases": [
+    "sichuan airlines",
+    "#1374",
+    "1374"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1375.webp",
+   "name": "春秋航空",
+   "aliases": [
+    "spring airlines",
+    "#1375",
+    "1375"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1376.webp",
+   "name": "吉祥航空",
+   "aliases": [
+    "juneyao",
+    "#1376",
+    "1376"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1377.webp",
+   "name": "航旅纵横",
+   "aliases": [
+    "umetrip",
+    "#1377",
+    "1377"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1378.webp",
+   "name": "飞常准",
+   "aliases": [
+    "variflight",
+    "#1378",
+    "1378"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1379.webp",
+   "name": "航班管家",
+   "aliases": [
+    "#1379",
+    "1379"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1380.webp",
+   "name": "神州租车",
+   "aliases": [
+    "car inc",
+    "#1380",
+    "1380"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1381.webp",
+   "name": "一嗨租车",
+   "aliases": [
+    "ehai",
+    "#1381",
+    "1381"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1382.webp",
+   "name": "悟空租车",
+   "aliases": [
+    "#1382",
+    "1382"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1383.webp",
+   "name": "货拉拉",
+   "aliases": [
+    "lalamove",
+    "#1383",
+    "1383"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1384.webp",
+   "name": "快狗打车",
+   "aliases": [
+    "#1384",
+    "1384"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1385.webp",
+   "name": "闪送",
+   "aliases": [
+    "shansong",
+    "#1385",
+    "1385"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1386.webp",
+   "name": "达达",
+   "aliases": [
+    "dada",
+    "#1386",
+    "1386"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1387.webp",
+   "name": "UU跑腿",
+   "aliases": [
+    "#1387",
+    "1387"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1388.webp",
+   "name": "中通快递",
+   "aliases": [
+    "zto",
+    "#1388",
+    "1388"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1389.webp",
+   "name": "圆通速递",
+   "aliases": [
+    "yto",
+    "#1389",
+    "1389"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1390.webp",
+   "name": "韵达快递",
+   "aliases": [
+    "yunda",
+    "#1390",
+    "1390"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1391.webp",
+   "name": "申通快递",
+   "aliases": [
+    "sto",
+    "#1391",
+    "1391"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1392.webp",
+   "name": "极兔速递",
+   "aliases": [
+    "j&t",
+    "jtexpress",
+    "#1392",
+    "1392"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1393.webp",
+   "name": "京东快递",
+   "aliases": [
+    "jd logistics",
+    "#1393",
+    "1393"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1394.webp",
+   "name": "德邦快递",
+   "aliases": [
+    "deppon",
+    "#1394",
+    "1394"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1395.webp",
+   "name": "EMS",
+   "aliases": [
+    "邮政快递",
+    "#1395",
+    "1395"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1396.webp",
+   "name": "中国邮政",
+   "aliases": [
+    "china post",
+    "#1396",
+    "1396"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1397.webp",
+   "name": "DHL",
+   "aliases": [
+    "#1397",
+    "1397"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1398.webp",
+   "name": "FedEx",
+   "aliases": [
+    "联邦快递",
+    "#1398",
+    "1398"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1399.webp",
+   "name": "UPS",
+   "aliases": [
+    "#1399",
+    "1399"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1400.webp",
+   "name": "自如",
+   "aliases": [
+    "ziroom",
+    "#1400",
+    "1400"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1401.webp",
+   "name": "链家",
+   "aliases": [
+    "lianjia",
+    "#1401",
+    "1401"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1402.webp",
+   "name": "安居客",
+   "aliases": [
+    "anjuke",
+    "#1402",
+    "1402"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1403.webp",
+   "name": "58同城",
+   "aliases": [
+    "58.com",
+    "#1403",
+    "1403"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1404.webp",
+   "name": "赶集网",
+   "aliases": [
+    "ganji",
+    "#1404",
+    "1404"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1405.webp",
+   "name": "前程无忧",
+   "aliases": [
+    "51job",
+    "#1405",
+    "1405"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1406.webp",
+   "name": "猎聘",
+   "aliases": [
+    "liepin",
+    "#1406",
+    "1406"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1407.webp",
+   "name": "拉勾",
+   "aliases": [
+    "lagou",
+    "#1407",
+    "1407"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1408.webp",
+   "name": "实习僧",
+   "aliases": [
+    "#1408",
+    "1408"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1409.webp",
+   "name": "牛客",
+   "aliases": [
+    "nowcoder",
+    "#1409",
+    "1409"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1410.webp",
+   "name": "脉脉",
+   "aliases": [
+    "maimai",
+    "#1410",
+    "1410"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1411.webp",
+   "name": "平安好医生",
+   "aliases": [
+    "ping an health",
+    "#1411",
+    "1411"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1412.webp",
+   "name": "丁香医生",
+   "aliases": [
+    "dxy",
+    "#1412",
+    "1412"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1413.webp",
+   "name": "好大夫在线",
+   "aliases": [
+    "haodf",
+    "#1413",
+    "1413"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1414.webp",
+   "name": "微医",
+   "aliases": [
+    "guahao",
+    "#1414",
+    "1414"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1415.webp",
+   "name": "春雨医生",
+   "aliases": [
+    "#1415",
+    "1415"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1416.webp",
+   "name": "keep",
+   "aliases": [
+    "keep健身",
+    "#1416",
+    "1416"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1417.webp",
+   "name": "咕咚",
+   "aliases": [
+    "codoon",
+    "#1417",
+    "1417"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1418.webp",
+   "name": "悦跑圈",
+   "aliases": [
+    "#1418",
+    "1418"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1419.webp",
+   "name": "薄荷健康",
+   "aliases": [
+    "boohee",
+    "#1419",
+    "1419"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1420.webp",
+   "name": "美柚",
+   "aliases": [
+    "meiyou",
+    "#1420",
+    "1420"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1421.webp",
+   "name": "宝宝树",
+   "aliases": [
+    "babytree",
+    "#1421",
+    "1421"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1422.webp",
+   "name": "作业帮",
+   "aliases": [
+    "zuoyebang",
+    "#1422",
+    "1422"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1423.webp",
+   "name": "小猿搜题",
+   "aliases": [
+    "猿辅导",
+    "#1423",
+    "1423"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1424.webp",
+   "name": "学而思",
+   "aliases": [
+    "xueersi",
+    "#1424",
+    "1424"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1425.webp",
+   "name": "新东方",
+   "aliases": [
+    "xdf",
+    "#1425",
+    "1425"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1426.webp",
+   "name": "好未来",
+   "aliases": [
+    "tal",
+    "#1426",
+    "1426"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1427.webp",
+   "name": "高途",
+   "aliases": [
+    "gaotu",
+    "#1427",
+    "1427"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1428.webp",
+   "name": "网易有道",
+   "aliases": [
+    "youdao",
+    "#1428",
+    "1428"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1429.webp",
+   "name": "有道词典",
+   "aliases": [
+    "youdao dict",
+    "#1429",
+    "1429"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1430.webp",
+   "name": "百词斩",
+   "aliases": [
+    "baicizhan",
+    "#1430",
+    "1430"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1431.webp",
+   "name": "扇贝单词",
+   "aliases": [
+    "shanbay",
+    "#1431",
+    "1431"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1432.webp",
+   "name": "墨墨背单词",
+   "aliases": [
+    "maimemo",
+    "#1432",
+    "1432"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1433.webp",
+   "name": "不背单词",
+   "aliases": [
+    "#1433",
+    "1433"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1434.webp",
+   "name": "多邻国",
+   "aliases": [
+    "duolingo",
+    "#1434",
+    "1434"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1435.webp",
+   "name": "Coursera",
+   "aliases": [
+    "#1435",
+    "1435"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1436.webp",
+   "name": "Udemy",
+   "aliases": [
+    "#1436",
+    "1436"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1437.webp",
+   "name": "edX",
+   "aliases": [
+    "#1437",
+    "1437"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1438.webp",
+   "name": "Khan Academy",
+   "aliases": [
+    "可汗学院",
+    "#1438",
+    "1438"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1439.webp",
+   "name": "中国大学MOOC",
+   "aliases": [
+    "icourse163",
+    "#1439",
+    "1439"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1440.webp",
+   "name": "学习通",
+   "aliases": [
+    "超星",
+    "chaoxing",
+    "#1440",
+    "1440"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1441.webp",
+   "name": "雨课堂",
+   "aliases": [
+    "yuketang",
+    "#1441",
+    "1441"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1442.webp",
+   "name": "智慧树",
+   "aliases": [
+    "zhihuishu",
+    "#1442",
+    "1442"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1443.webp",
+   "name": "钉钉教育",
+   "aliases": [
+    "#1443",
+    "1443"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1444.webp",
+   "name": "WPS Office",
+   "aliases": [
+    "wps",
+    "#1444",
+    "1444"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1445.webp",
+   "name": "Microsoft 365",
+   "aliases": [
+    "office365",
+    "#1445",
+    "1445"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1446.webp",
+   "name": "Word",
+   "aliases": [
+    "#1446",
+    "1446"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1447.webp",
+   "name": "Excel",
+   "aliases": [
+    "#1447",
+    "1447"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1448.webp",
+   "name": "PowerPoint",
+   "aliases": [
+    "ppt",
+    "#1448",
+    "1448"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1449.webp",
+   "name": "Google Docs",
+   "aliases": [
+    "谷歌文档",
+    "#1449",
+    "1449"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1450.webp",
+   "name": "Google Drive",
+   "aliases": [
+    "谷歌云盘",
+    "#1450",
+    "1450"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1451.webp",
+   "name": "OneDrive",
+   "aliases": [
+    "#1451",
+    "1451"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1452.webp",
+   "name": "iCloud",
+   "aliases": [
+    "苹果云",
+    "#1452",
+    "1452"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1453.webp",
+   "name": "百度网盘",
+   "aliases": [
+    "baidu netdisk",
+    "#1453",
+    "1453"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1454.webp",
+   "name": "阿里云盘",
+   "aliases": [
+    "aliyundrive",
+    "#1454",
+    "1454"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1455.webp",
+   "name": "夸克网盘",
+   "aliases": [
+    "#1455",
+    "1455"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1456.webp",
+   "name": "腾讯微云",
+   "aliases": [
+    "weiyun",
+    "#1456",
+    "1456"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1457.webp",
+   "name": "115网盘",
+   "aliases": [
+    "#1457",
+    "1457"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1458.webp",
+   "name": "蓝奏云",
+   "aliases": [
+    "lanzou",
+    "#1458",
+    "1458"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1459.webp",
+   "name": "坚果云",
+   "aliases": [
+    "nutstore",
+    "#1459",
+    "1459"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1460.webp",
+   "name": "Box",
+   "aliases": [
+    "#1460",
+    "1460"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1461.webp",
+   "name": "Mega",
+   "aliases": [
+    "#1461",
+    "1461"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1462.webp",
+   "name": "pCloud",
+   "aliases": [
+    "#1462",
+    "1462"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1463.webp",
+   "name": "腾讯文档",
+   "aliases": [
+    "docs qq",
+    "#1463",
+    "1463"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1464.webp",
+   "name": "石墨文档",
+   "aliases": [
+    "shimo",
+    "#1464",
+    "1464"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1465.webp",
+   "name": "语雀",
+   "aliases": [
+    "yuque",
+    "#1465",
+    "1465"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1466.webp",
+   "name": "幕布",
+   "aliases": [
+    "mubu",
+    "#1466",
+    "1466"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1467.webp",
+   "name": "印象笔记",
+   "aliases": [
+    "evernote china",
+    "#1467",
+    "1467"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1468.webp",
+   "name": "Evernote",
+   "aliases": [
+    "#1468",
+    "1468"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1469.webp",
+   "name": "OneNote",
+   "aliases": [
+    "#1469",
+    "1469"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1470.webp",
+   "name": "Bear",
+   "aliases": [
+    "熊掌记",
+    "#1470",
+    "1470"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1471.webp",
+   "name": "Obsidian",
+   "aliases": [
+    "黑曜石",
+    "#1471",
+    "1471"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1472.webp",
+   "name": "Typora",
+   "aliases": [
+    "#1472",
+    "1472"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1473.webp",
+   "name": "XMind",
+   "aliases": [
+    "思维导图",
+    "#1473",
+    "1473"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1474.webp",
+   "name": "ProcessOn",
+   "aliases": [
+    "#1474",
+    "1474"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1475.webp",
+   "name": "Miro",
+   "aliases": [
+    "#1475",
+    "1475"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1476.webp",
+   "name": "Airtable",
+   "aliases": [
+    "#1476",
+    "1476"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1477.webp",
+   "name": "Monday",
+   "aliases": [
+    "#1477",
+    "1477"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1478.webp",
+   "name": "ClickUp",
+   "aliases": [
+    "#1478",
+    "1478"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1479.webp",
+   "name": "Todoist",
+   "aliases": [
+    "#1479",
+    "1479"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1480.webp",
+   "name": "TickTick",
+   "aliases": [
+    "滴答清单",
+    "#1480",
+    "1480"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1481.webp",
+   "name": "Things",
+   "aliases": [
+    "#1481",
+    "1481"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1482.webp",
+   "name": "Fantastical",
+   "aliases": [
+    "#1482",
+    "1482"
+   ],
+   "category": "工作"
+  },
+  {
+   "file": "icons/1483.webp",
+   "name": "阿里云",
+   "aliases": [
+    "aliyun",
+    "#1483",
+    "1483"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1484.webp",
+   "name": "腾讯云",
+   "aliases": [
+    "tencent cloud",
+    "#1484",
+    "1484"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1485.webp",
+   "name": "华为云",
+   "aliases": [
+    "huawei cloud",
+    "#1485",
+    "1485"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1486.webp",
+   "name": "百度智能云",
+   "aliases": [
+    "baidu cloud",
+    "#1486",
+    "1486"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1487.webp",
+   "name": "火山引擎",
+   "aliases": [
+    "volcengine",
+    "#1487",
+    "1487"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1488.webp",
+   "name": "AWS",
+   "aliases": [
+    "亚马逊云",
+    "#1488",
+    "1488"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1489.webp",
+   "name": "Google Cloud",
+   "aliases": [
+    "gcp",
+    "谷歌云",
+    "#1489",
+    "1489"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1490.webp",
+   "name": "Microsoft Azure",
+   "aliases": [
+    "azure",
+    "#1490",
+    "1490"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1491.webp",
+   "name": "Oracle Cloud",
+   "aliases": [
+    "甲骨文云",
+    "#1491",
+    "1491"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1492.webp",
+   "name": "IBM Cloud",
+   "aliases": [
+    "#1492",
+    "1492"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1493.webp",
+   "name": "Heroku",
+   "aliases": [
+    "#1493",
+    "1493"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1494.webp",
+   "name": "Vercel",
+   "aliases": [
+    "#1494",
+    "1494"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1495.webp",
+   "name": "Netlify",
+   "aliases": [
+    "#1495",
+    "1495"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1496.webp",
+   "name": "Render",
+   "aliases": [
+    "#1496",
+    "1496"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1497.webp",
+   "name": "Railway",
+   "aliases": [
+    "#1497",
+    "1497"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1498.webp",
+   "name": "Supabase",
+   "aliases": [
+    "#1498",
+    "1498"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1499.webp",
+   "name": "Firebase",
+   "aliases": [
+    "#1499",
+    "1499"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1500.webp",
+   "name": "MongoDB",
+   "aliases": [
+    "#1500",
+    "1500"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1501.webp",
+   "name": "MySQL",
+   "aliases": [
+    "#1501",
+    "1501"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1502.webp",
+   "name": "PostgreSQL",
+   "aliases": [
+    "postgres",
+    "#1502",
+    "1502"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1503.webp",
+   "name": "Redis",
+   "aliases": [
+    "#1503",
+    "1503"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1504.webp",
+   "name": "Elastic",
+   "aliases": [
+    "elasticsearch",
+    "#1504",
+    "1504"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1505.webp",
+   "name": "Kubernetes",
+   "aliases": [
+    "k8s",
+    "#1505",
+    "1505"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1506.webp",
+   "name": "Git",
+   "aliases": [
+    "#1506",
+    "1506"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1507.webp",
+   "name": "Bitbucket",
+   "aliases": [
+    "#1507",
+    "1507"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1508.webp",
+   "name": "Gitee",
+   "aliases": [
+    "码云",
+    "#1508",
+    "1508"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1509.webp",
+   "name": "Coding",
+   "aliases": [
+    "腾讯coding",
+    "#1509",
+    "1509"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1510.webp",
+   "name": "Jenkins",
+   "aliases": [
+    "#1510",
+    "1510"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1511.webp",
+   "name": "CircleCI",
+   "aliases": [
+    "#1511",
+    "1511"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1512.webp",
+   "name": "Travis CI",
+   "aliases": [
+    "#1512",
+    "1512"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1513.webp",
+   "name": "VS Code",
+   "aliases": [
+    "vscode",
+    "#1513",
+    "1513"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1514.webp",
+   "name": "Visual Studio",
+   "aliases": [
+    "#1514",
+    "1514"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1515.webp",
+   "name": "IntelliJ IDEA",
+   "aliases": [
+    "idea",
+    "#1515",
+    "1515"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1516.webp",
+   "name": "PyCharm",
+   "aliases": [
+    "#1516",
+    "1516"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1517.webp",
+   "name": "WebStorm",
+   "aliases": [
+    "#1517",
+    "1517"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1518.webp",
+   "name": "Android Studio",
+   "aliases": [
+    "#1518",
+    "1518"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1519.webp",
+   "name": "Xcode",
+   "aliases": [
+    "#1519",
+    "1519"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1520.webp",
+   "name": "Sublime Text",
+   "aliases": [
+    "#1520",
+    "1520"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1521.webp",
+   "name": "Vim",
+   "aliases": [
+    "#1521",
+    "1521"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1522.webp",
+   "name": "Neovim",
+   "aliases": [
+    "#1522",
+    "1522"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1523.webp",
+   "name": "Postman",
+   "aliases": [
+    "#1523",
+    "1523"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1524.webp",
+   "name": "Insomnia",
+   "aliases": [
+    "#1524",
+    "1524"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1525.webp",
+   "name": "npm",
+   "aliases": [
+    "#1525",
+    "1525"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1526.webp",
+   "name": "PyPI",
+   "aliases": [
+    "#1526",
+    "1526"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1527.webp",
+   "name": "Hugging Face",
+   "aliases": [
+    "抱抱脸",
+    "#1527",
+    "1527"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1528.webp",
+   "name": "Kaggle",
+   "aliases": [
+    "#1528",
+    "1528"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1529.webp",
+   "name": "LeetCode",
+   "aliases": [
+    "力扣",
+    "#1529",
+    "1529"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1530.webp",
+   "name": "Stack Overflow",
+   "aliases": [
+    "#1530",
+    "1530"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1531.webp",
+   "name": "CSDN",
+   "aliases": [
+    "#1531",
+    "1531"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1532.webp",
+   "name": "掘金",
+   "aliases": [
+    "juejin",
+    "#1532",
+    "1532"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1533.webp",
+   "name": "SegmentFault",
+   "aliases": [
+    "思否",
+    "#1533",
+    "1533"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1534.webp",
+   "name": "博客园",
+   "aliases": [
+    "cnblogs",
+    "#1534",
+    "1534"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1535.webp",
+   "name": "开源中国",
+   "aliases": [
+    "oschina",
+    "#1535",
+    "1535"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1536.webp",
+   "name": "V2EX",
+   "aliases": [
+    "#1536",
+    "1536"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1537.webp",
+   "name": "Perplexity",
+   "aliases": [
+    "#1537",
+    "1537"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1538.webp",
+   "name": "Copilot",
+   "aliases": [
+    "微软copilot",
+    "#1538",
+    "1538"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1539.webp",
+   "name": "Midjourney",
+   "aliases": [
+    "mj",
+    "#1539",
+    "1539"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1540.webp",
+   "name": "Stable Diffusion",
+   "aliases": [
+    "stability",
+    "#1540",
+    "1540"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1541.webp",
+   "name": "Runway",
+   "aliases": [
+    "#1541",
+    "1541"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1542.webp",
+   "name": "ElevenLabs",
+   "aliases": [
+    "#1542",
+    "1542"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1543.webp",
+   "name": "文心一言",
+   "aliases": [
+    "ernie",
+    "#1543",
+    "1543"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1544.webp",
+   "name": "讯飞星火",
+   "aliases": [
+    "spark",
+    "#1544",
+    "1544"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1545.webp",
+   "name": "智谱清言",
+   "aliases": [
+    "glm",
+    "chatglm",
+    "#1545",
+    "1545"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1546.webp",
+   "name": "Kimi",
+   "aliases": [
+    "月之暗面",
+    "moonshot",
+    "#1546",
+    "1546"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1547.webp",
+   "name": "MiniMax",
+   "aliases": [
+    "海螺ai",
+    "#1547",
+    "1547"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1548.webp",
+   "name": "阶跃星辰",
+   "aliases": [
+    "stepfun",
+    "#1548",
+    "1548"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1549.webp",
+   "name": "百川智能",
+   "aliases": [
+    "baichuan",
+    "#1549",
+    "1549"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1550.webp",
+   "name": "零一万物",
+   "aliases": [
+    "01.ai",
+    "#1550",
+    "1550"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1551.webp",
+   "name": "秘塔AI",
+   "aliases": [
+    "metaso",
+    "#1551",
+    "1551"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1552.webp",
+   "name": "天工AI",
+   "aliases": [
+    "tiangong",
+    "#1552",
+    "1552"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1553.webp",
+   "name": "腾讯元宝",
+   "aliases": [
+    "yuanbao",
+    "#1553",
+    "1553"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1554.webp",
+   "name": "纳米AI",
+   "aliases": [
+    "360ai",
+    "#1554",
+    "1554"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1555.webp",
+   "name": "王者荣耀",
+   "aliases": [
+    "honor of kings",
+    "#1555",
+    "1555"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1556.webp",
+   "name": "和平精英",
+   "aliases": [
+    "game for peace",
+    "#1556",
+    "1556"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1557.webp",
+   "name": "原神",
+   "aliases": [
+    "genshin",
+    "#1557",
+    "1557"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1558.webp",
+   "name": "崩坏星穹铁道",
+   "aliases": [
+    "honkai star rail",
+    "#1558",
+    "1558"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1559.webp",
+   "name": "绝区零",
+   "aliases": [
+    "zenless",
+    "#1559",
+    "1559"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1560.webp",
+   "name": "英雄联盟",
+   "aliases": [
+    "lol",
+    "league of legends",
+    "#1560",
+    "1560"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1561.webp",
+   "name": "英雄联盟手游",
+   "aliases": [
+    "wild rift",
+    "#1561",
+    "1561"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1562.webp",
+   "name": "DOTA2",
+   "aliases": [
+    "刀塔",
+    "#1562",
+    "1562"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1563.webp",
+   "name": "CS2",
+   "aliases": [
+    "csgo",
+    "反恐精英",
+    "#1563",
+    "1563"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1564.webp",
+   "name": "Valorant",
+   "aliases": [
+    "无畏契约",
+    "#1564",
+    "1564"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1565.webp",
+   "name": "Apex Legends",
+   "aliases": [
+    "apex",
+    "#1565",
+    "1565"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1566.webp",
+   "name": "PUBG",
+   "aliases": [
+    "绝地求生",
+    "#1566",
+    "1566"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1567.webp",
+   "name": "Fortnite",
+   "aliases": [
+    "堡垒之夜",
+    "#1567",
+    "1567"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1568.webp",
+   "name": "Minecraft",
+   "aliases": [
+    "我的世界",
+    "#1568",
+    "1568"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1569.webp",
+   "name": "Roblox",
+   "aliases": [
+    "#1569",
+    "1569"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1570.webp",
+   "name": "GTA",
+   "aliases": [
+    "侠盗猎车",
+    "#1570",
+    "1570"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1571.webp",
+   "name": "Rockstar",
+   "aliases": [
+    "#1571",
+    "1571"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1572.webp",
+   "name": "Battle.net",
+   "aliases": [
+    "战网",
+    "#1572",
+    "1572"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1573.webp",
+   "name": "暴雪",
+   "aliases": [
+    "blizzard",
+    "#1573",
+    "1573"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1574.webp",
+   "name": "网易游戏",
+   "aliases": [
+    "netease games",
+    "#1574",
+    "1574"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1575.webp",
+   "name": "腾讯游戏",
+   "aliases": [
+    "tencent games",
+    "#1575",
+    "1575"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1576.webp",
+   "name": "米哈游",
+   "aliases": [
+    "mihoyo",
+    "hoyoverse",
+    "#1576",
+    "1576"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1577.webp",
+   "name": "TapTap",
+   "aliases": [
+    "taptap",
+    "#1577",
+    "1577"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1578.webp",
+   "name": "4399",
+   "aliases": [
+    "4399小游戏",
+    "#1578",
+    "1578"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1579.webp",
+   "name": "7k7k",
+   "aliases": [
+    "#1579",
+    "1579"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1580.webp",
+   "name": "游民星空",
+   "aliases": [
+    "gamersky",
+    "#1580",
+    "1580"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1581.webp",
+   "name": "3DM",
+   "aliases": [
+    "3dmgame",
+    "#1581",
+    "1581"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1582.webp",
+   "name": "GOG",
+   "aliases": [
+    "#1582",
+    "1582"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1583.webp",
+   "name": "itch.io",
+   "aliases": [
+    "#1583",
+    "1583"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1584.webp",
+   "name": "Humble Bundle",
+   "aliases": [
+    "#1584",
+    "1584"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1585.webp",
+   "name": "Ubisoft Connect",
+   "aliases": [
+    "育碧平台",
+    "#1585",
+    "1585"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1586.webp",
+   "name": "米游社",
+   "aliases": [
+    "hoyolab",
+    "#1586",
+    "1586"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1587.webp",
+   "name": "NGA",
+   "aliases": [
+    "nga玩家社区",
+    "#1587",
+    "1587"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1588.webp",
+   "name": "小黑盒",
+   "aliases": [
+    "heybox",
+    "#1588",
+    "1588"
+   ],
+   "category": "游戏"
+  },
+  {
+   "file": "icons/1589.webp",
+   "name": "三星",
+   "aliases": [
+    "samsung",
+    "#1589",
+    "1589"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1590.webp",
+   "name": "荣耀",
+   "aliases": [
+    "honor",
+    "#1590",
+    "1590"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1591.webp",
+   "name": "一加",
+   "aliases": [
+    "oneplus",
+    "#1591",
+    "1591"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1592.webp",
+   "name": "真我",
+   "aliases": [
+    "realme",
+    "#1592",
+    "1592"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1593.webp",
+   "name": "iQOO",
+   "aliases": [
+    "iqoo",
+    "#1593",
+    "1593"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1594.webp",
+   "name": "魅族",
+   "aliases": [
+    "meizu",
+    "#1594",
+    "1594"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1595.webp",
+   "name": "努比亚",
+   "aliases": [
+    "nubia",
+    "#1595",
+    "1595"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1596.webp",
+   "name": "红魔",
+   "aliases": [
+    "redmagic",
+    "#1596",
+    "1596"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1597.webp",
+   "name": "华硕",
+   "aliases": [
+    "asus",
+    "#1597",
+    "1597"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1598.webp",
+   "name": "联想",
+   "aliases": [
+    "lenovo",
+    "#1598",
+    "1598"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1599.webp",
+   "name": "戴尔",
+   "aliases": [
+    "dell",
+    "#1599",
+    "1599"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1600.webp",
+   "name": "惠普",
+   "aliases": [
+    "hp",
+    "#1600",
+    "1600"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1601.webp",
+   "name": "宏碁",
+   "aliases": [
+    "acer",
+    "#1601",
+    "1601"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1602.webp",
+   "name": "微星",
+   "aliases": [
+    "msi",
+    "#1602",
+    "1602"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1603.webp",
+   "name": "技嘉",
+   "aliases": [
+    "gigabyte",
+    "#1603",
+    "1603"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1604.webp",
+   "name": "英特尔",
+   "aliases": [
+    "intel",
+    "#1604",
+    "1604"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1605.webp",
+   "name": "AMD",
+   "aliases": [
+    "#1605",
+    "1605"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1606.webp",
+   "name": "英伟达",
+   "aliases": [
+    "nvidia",
+    "#1606",
+    "1606"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1607.webp",
+   "name": "索尼",
+   "aliases": [
+    "sony",
+    "#1607",
+    "1607"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1608.webp",
+   "name": "LG",
+   "aliases": [
+    "#1608",
+    "1608"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1609.webp",
+   "name": "松下",
+   "aliases": [
+    "panasonic",
+    "#1609",
+    "1609"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1610.webp",
+   "name": "飞利浦",
+   "aliases": [
+    "philips",
+    "#1610",
+    "1610"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1611.webp",
+   "name": "西门子",
+   "aliases": [
+    "siemens",
+    "#1611",
+    "1611"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1612.webp",
+   "name": "博世",
+   "aliases": [
+    "bosch",
+    "#1612",
+    "1612"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1613.webp",
+   "name": "大疆",
+   "aliases": [
+    "dji",
+    "#1613",
+    "1613"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1614.webp",
+   "name": "GoPro",
+   "aliases": [
+    "#1614",
+    "1614"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1615.webp",
+   "name": "佳能",
+   "aliases": [
+    "canon",
+    "#1615",
+    "1615"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1616.webp",
+   "name": "尼康",
+   "aliases": [
+    "nikon",
+    "#1616",
+    "1616"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1617.webp",
+   "name": "富士",
+   "aliases": [
+    "fujifilm",
+    "#1617",
+    "1617"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1618.webp",
+   "name": "哈苏",
+   "aliases": [
+    "hasselblad",
+    "#1618",
+    "1618"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1619.webp",
+   "name": "徕卡",
+   "aliases": [
+    "leica",
+    "#1619",
+    "1619"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1620.webp",
+   "name": "Bose",
+   "aliases": [
+    "#1620",
+    "1620"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1621.webp",
+   "name": "森海塞尔",
+   "aliases": [
+    "sennheiser",
+    "#1621",
+    "1621"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1622.webp",
+   "name": "JBL",
+   "aliases": [
+    "#1622",
+    "1622"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1623.webp",
+   "name": "Beats",
+   "aliases": [
+    "#1623",
+    "1623"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1624.webp",
+   "name": "戴森",
+   "aliases": [
+    "dyson",
+    "#1624",
+    "1624"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1625.webp",
+   "name": "美的",
+   "aliases": [
+    "midea",
+    "#1625",
+    "1625"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1626.webp",
+   "name": "格力",
+   "aliases": [
+    "gree",
+    "#1626",
+    "1626"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1627.webp",
+   "name": "海尔",
+   "aliases": [
+    "haier",
+    "#1627",
+    "1627"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1628.webp",
+   "name": "海信",
+   "aliases": [
+    "hisense",
+    "#1628",
+    "1628"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1629.webp",
+   "name": "TCL",
+   "aliases": [
+    "tcl",
+    "#1629",
+    "1629"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1630.webp",
+   "name": "创维",
+   "aliases": [
+    "skyworth",
+    "#1630",
+    "1630"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1631.webp",
+   "name": "长虹",
+   "aliases": [
+    "changhong",
+    "#1631",
+    "1631"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1632.webp",
+   "name": "小米商城",
+   "aliases": [
+    "mi.com",
+    "#1632",
+    "1632"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1633.webp",
+   "name": "华为商城",
+   "aliases": [
+    "vmall",
+    "#1633",
+    "1633"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1634.webp",
+   "name": "Apple Store",
+   "aliases": [
+    "苹果商店",
+    "#1634",
+    "1634"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1635.webp",
+   "name": "Google Play",
+   "aliases": [
+    "谷歌商店",
+    "#1635",
+    "1635"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1636.webp",
+   "name": "三星应用商店",
+   "aliases": [
+    "galaxy store",
+    "#1636",
+    "1636"
+   ],
+   "category": "购物"
+  },
+  {
+   "file": "icons/1637.webp",
+   "name": "特斯拉",
+   "aliases": [
+    "tesla",
+    "#1637",
+    "1637"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1638.webp",
+   "name": "比亚迪",
+   "aliases": [
+    "byd",
+    "#1638",
+    "1638"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1639.webp",
+   "name": "蔚来",
+   "aliases": [
+    "nio",
+    "#1639",
+    "1639"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1640.webp",
+   "name": "小鹏汽车",
+   "aliases": [
+    "xpeng",
+    "#1640",
+    "1640"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1641.webp",
+   "name": "理想汽车",
+   "aliases": [
+    "li auto",
+    "#1641",
+    "1641"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1642.webp",
+   "name": "问界",
+   "aliases": [
+    "aito",
+    "#1642",
+    "1642"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1643.webp",
+   "name": "小米汽车",
+   "aliases": [
+    "xiaomi auto",
+    "#1643",
+    "1643"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1644.webp",
+   "name": "极氪",
+   "aliases": [
+    "zeekr",
+    "#1644",
+    "1644"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1645.webp",
+   "name": "领克",
+   "aliases": [
+    "lynkco",
+    "#1645",
+    "1645"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1646.webp",
+   "name": "长城汽车",
+   "aliases": [
+    "gwm",
+    "#1646",
+    "1646"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1647.webp",
+   "name": "吉利汽车",
+   "aliases": [
+    "geely",
+    "#1647",
+    "1647"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1648.webp",
+   "name": "长安汽车",
+   "aliases": [
+    "changan",
+    "#1648",
+    "1648"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1649.webp",
+   "name": "上汽大众",
+   "aliases": [
+    "saic vw",
+    "#1649",
+    "1649"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1650.webp",
+   "name": "一汽大众",
+   "aliases": [
+    "faw vw",
+    "#1650",
+    "1650"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1651.webp",
+   "name": "丰田",
+   "aliases": [
+    "toyota",
+    "#1651",
+    "1651"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1652.webp",
+   "name": "本田",
+   "aliases": [
+    "honda",
+    "#1652",
+    "1652"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1653.webp",
+   "name": "宝马",
+   "aliases": [
+    "bmw",
+    "#1653",
+    "1653"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1654.webp",
+   "name": "奔驰",
+   "aliases": [
+    "mercedes benz",
+    "#1654",
+    "1654"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1655.webp",
+   "name": "奥迪",
+   "aliases": [
+    "audi",
+    "#1655",
+    "1655"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1656.webp",
+   "name": "大众",
+   "aliases": [
+    "volkswagen",
+    "#1656",
+    "1656"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1657.webp",
+   "name": "福特",
+   "aliases": [
+    "ford",
+    "#1657",
+    "1657"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1658.webp",
+   "name": "现代",
+   "aliases": [
+    "hyundai",
+    "#1658",
+    "1658"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1659.webp",
+   "name": "起亚",
+   "aliases": [
+    "kia",
+    "#1659",
+    "1659"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1660.webp",
+   "name": "日产",
+   "aliases": [
+    "nissan",
+    "#1660",
+    "1660"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1661.webp",
+   "name": "沃尔沃",
+   "aliases": [
+    "volvo",
+    "#1661",
+    "1661"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1662.webp",
+   "name": "保时捷",
+   "aliases": [
+    "porsche",
+    "#1662",
+    "1662"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1663.webp",
+   "name": "法拉利",
+   "aliases": [
+    "ferrari",
+    "#1663",
+    "1663"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1664.webp",
+   "name": "兰博基尼",
+   "aliases": [
+    "lamborghini",
+    "#1664",
+    "1664"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1665.webp",
+   "name": "国家政务服务平台",
+   "aliases": [
+    "政务服务",
+    "#1665",
+    "1665"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1666.webp",
+   "name": "个人所得税",
+   "aliases": [
+    "个税",
+    "#1666",
+    "1666"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1667.webp",
+   "name": "交管12123",
+   "aliases": [
+    "12123",
+    "#1667",
+    "1667"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1668.webp",
+   "name": "国家医保服务平台",
+   "aliases": [
+    "医保",
+    "#1668",
+    "1668"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1669.webp",
+   "name": "支付宝市民中心",
+   "aliases": [
+    "#1669",
+    "1669"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1670.webp",
+   "name": "微信城市服务",
+   "aliases": [
+    "#1670",
+    "1670"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1671.webp",
+   "name": "中国政府网",
+   "aliases": [
+    "gov.cn",
+    "#1671",
+    "1671"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1672.webp",
+   "name": "国家反诈中心",
+   "aliases": [
+    "#1672",
+    "1672"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1673.webp",
+   "name": "民航局",
+   "aliases": [
+    "caac",
+    "#1673",
+    "1673"
+   ],
+   "category": "出行"
+  },
+  {
+   "file": "icons/1674.webp",
+   "name": "海关总署",
+   "aliases": [
+    "customs",
+    "#1674",
+    "1674"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1675.webp",
+   "name": "移民局",
+   "aliases": [
+    "nia",
+    "#1675",
+    "1675"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1676.webp",
+   "name": "护照办理",
+   "aliases": [
+    "#1676",
+    "1676"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1677.webp",
+   "name": "社保卡",
+   "aliases": [
+    "社会保障卡",
+    "#1677",
+    "1677"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1678.webp",
+   "name": "公积金",
+   "aliases": [
+    "住房公积金",
+    "#1678",
+    "1678"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1679.webp",
+   "name": "水电燃气",
+   "aliases": [
+    "生活缴费",
+    "#1679",
+    "1679"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1680.webp",
+   "name": "国家电网",
+   "aliases": [
+    "网上国网",
+    "sgcc",
+    "#1680",
+    "1680"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1681.webp",
+   "name": "南方电网",
+   "aliases": [
+    "南网在线",
+    "#1681",
+    "1681"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1682.webp",
+   "name": "中国燃气",
+   "aliases": [
+    "#1682",
+    "1682"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1683.webp",
+   "name": "华润燃气",
+   "aliases": [
+    "#1683",
+    "1683"
+   ],
+   "category": "生活"
+  },
+  {
+   "file": "icons/1684.webp",
+   "name": "微信读书",
+   "aliases": [
+    "weread",
+    "#1684",
+    "1684"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1685.webp",
+   "name": "Kindle",
+   "aliases": [
+    "亚马逊kindle",
+    "#1685",
+    "1685"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1686.webp",
+   "name": "番茄小说",
+   "aliases": [
+    "fanqie",
+    "#1686",
+    "1686"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1687.webp",
+   "name": "七猫小说",
+   "aliases": [
+    "qimao",
+    "#1687",
+    "1687"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1688.webp",
+   "name": "起点读书",
+   "aliases": [
+    "qidian",
+    "#1688",
+    "1688"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1689.webp",
+   "name": "晋江文学城",
+   "aliases": [
+    "jjwxc",
+    "#1689",
+    "1689"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1690.webp",
+   "name": "掌阅",
+   "aliases": [
+    "ireader",
+    "#1690",
+    "1690"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1691.webp",
+   "name": "QQ阅读",
+   "aliases": [
+    "#1691",
+    "1691"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1692.webp",
+   "name": "豆瓣阅读",
+   "aliases": [
+    "#1692",
+    "1692"
+   ],
+   "category": "教育"
+  },
+  {
+   "file": "icons/1693.webp",
+   "name": "今日头条",
+   "aliases": [
+    "toutiao",
+    "#1693",
+    "1693"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1694.webp",
+   "name": "腾讯新闻",
+   "aliases": [
+    "#1694",
+    "1694"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1695.webp",
+   "name": "网易新闻",
+   "aliases": [
+    "#1695",
+    "1695"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1696.webp",
+   "name": "搜狐新闻",
+   "aliases": [
+    "#1696",
+    "1696"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1697.webp",
+   "name": "新浪新闻",
+   "aliases": [
+    "#1697",
+    "1697"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1698.webp",
+   "name": "凤凰新闻",
+   "aliases": [
+    "ifeng",
+    "#1698",
+    "1698"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1699.webp",
+   "name": "澎湃新闻",
+   "aliases": [
+    "thepaper",
+    "#1699",
+    "1699"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1700.webp",
+   "name": "界面新闻",
+   "aliases": [
+    "jiemian",
+    "#1700",
+    "1700"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1701.webp",
+   "name": "财新",
+   "aliases": [
+    "caixin",
+    "#1701",
+    "1701"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1702.webp",
+   "name": "第一财经",
+   "aliases": [
+    "yicai",
+    "#1702",
+    "1702"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1703.webp",
+   "name": "BBC",
+   "aliases": [
+    "#1703",
+    "1703"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1704.webp",
+   "name": "CNN",
+   "aliases": [
+    "#1704",
+    "1704"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1705.webp",
+   "name": "纽约时报",
+   "aliases": [
+    "nytimes",
+    "#1705",
+    "1705"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1706.webp",
+   "name": "华尔街日报",
+   "aliases": [
+    "wsj",
+    "#1706",
+    "1706"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1707.webp",
+   "name": "卫报",
+   "aliases": [
+    "guardian",
+    "#1707",
+    "1707"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1708.webp",
+   "name": "路透社",
+   "aliases": [
+    "reuters",
+    "#1708",
+    "1708"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1709.webp",
+   "name": "彭博",
+   "aliases": [
+    "bloomberg",
+    "#1709",
+    "1709"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1710.webp",
+   "name": "经济学人",
+   "aliases": [
+    "economist",
+    "#1710",
+    "1710"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1711.webp",
+   "name": "KeePass",
+   "aliases": [
+    "keepassxc",
+    "#1711",
+    "1711"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1712.webp",
+   "name": "Enpass",
+   "aliases": [
+    "#1712",
+    "1712"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1713.webp",
+   "name": "Dashlane",
+   "aliases": [
+    "#1713",
+    "1713"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1714.webp",
+   "name": "Keeper",
+   "aliases": [
+    "#1714",
+    "1714"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1715.webp",
+   "name": "NordVPN",
+   "aliases": [
+    "#1715",
+    "1715"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1716.webp",
+   "name": "ExpressVPN",
+   "aliases": [
+    "#1716",
+    "1716"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1717.webp",
+   "name": "Surfshark",
+   "aliases": [
+    "#1717",
+    "1717"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1718.webp",
+   "name": "Proton VPN",
+   "aliases": [
+    "#1718",
+    "1718"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1719.webp",
+   "name": "火绒安全",
+   "aliases": [
+    "huorong",
+    "#1719",
+    "1719"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1720.webp",
+   "name": "360安全卫士",
+   "aliases": [
+    "360",
+    "#1720",
+    "1720"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1721.webp",
+   "name": "腾讯电脑管家",
+   "aliases": [
+    "#1721",
+    "1721"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1722.webp",
+   "name": "鲁大师",
+   "aliases": [
+    "ludashi",
+    "#1722",
+    "1722"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1723.webp",
+   "name": "驱动精灵",
+   "aliases": [
+    "#1723",
+    "1723"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1724.webp",
+   "name": "Everything",
+   "aliases": [
+    "#1724",
+    "1724"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1725.webp",
+   "name": "7-Zip",
+   "aliases": [
+    "#1725",
+    "1725"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1726.webp",
+   "name": "WinRAR",
+   "aliases": [
+    "#1726",
+    "1726"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1727.webp",
+   "name": "Bandizip",
+   "aliases": [
+    "#1727",
+    "1727"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1728.webp",
+   "name": "迅雷",
+   "aliases": [
+    "xunlei",
+    "#1728",
+    "1728"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1729.webp",
+   "name": "IDM",
+   "aliases": [
+    "internet download manager",
+    "#1729",
+    "1729"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1730.webp",
+   "name": "OBS",
+   "aliases": [
+    "obs直播",
+    "#1730",
+    "1730"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1731.webp",
+   "name": "剪映",
+   "aliases": [
+    "capcut",
+    "jianying",
+    "#1731",
+    "1731"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1732.webp",
+   "name": "CapCut",
+   "aliases": [
+    "#1732",
+    "1732"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1733.webp",
+   "name": "Premiere Pro",
+   "aliases": [
+    "pr",
+    "#1733",
+    "1733"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1734.webp",
+   "name": "Photoshop",
+   "aliases": [
+    "ps",
+    "#1734",
+    "1734"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1735.webp",
+   "name": "Illustrator",
+   "aliases": [
+    "#1735",
+    "1735"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1736.webp",
+   "name": "After Effects",
+   "aliases": [
+    "ae",
+    "#1736",
+    "1736"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1737.webp",
+   "name": "Lightroom",
+   "aliases": [
+    "#1737",
+    "1737"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1738.webp",
+   "name": "Audition",
+   "aliases": [
+    "#1738",
+    "1738"
+   ],
+   "category": "音乐"
+  },
+  {
+   "file": "icons/1739.webp",
+   "name": "DaVinci Resolve",
+   "aliases": [
+    "达芬奇",
+    "#1739",
+    "1739"
+   ],
+   "category": "视频"
+  },
+  {
+   "file": "icons/1740.webp",
+   "name": "Blender",
+   "aliases": [
+    "#1740",
+    "1740"
+   ],
+   "category": "其他"
+  },
+  {
+   "file": "icons/1741.webp",
+   "name": "Unity",
+   "aliases": [
+    "#1741",
+    "1741"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1742.webp",
+   "name": "Unreal Engine",
+   "aliases": [
+    "虚幻引擎",
+    "#1742",
+    "1742"
+   ],
+   "category": "开发"
+  },
+  {
+   "file": "icons/1743.webp",
+   "name": "Godot",
+   "aliases": [
+    "#1743",
+    "1743"
+   ],
+   "category": "开发"
+  }
+ ]
+}

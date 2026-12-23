@@ -266,6 +266,9 @@ fun LaClaveRootScreen(
                                             if (brand == null) viewModel.openEditor(null)
                                             else viewModel.openEditorWithBrand(brand.name, brand.category, brand.id)
                                         },
+                                        onAddWithImportedIcon = { name, category, base64 ->
+                                            viewModel.openEditorWithImportedIcon(name, category, base64)
+                                        },
                                         onCopyAccount = { note ->
                                             viewModel.copySensitive(
                                                 context, note.account,

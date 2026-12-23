@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +62,7 @@ import com.ricardo.mengfuqiao.core.security.BiometricAuthHelper
 import com.ricardo.mengfuqiao.core.security.SecurityAudit
 import com.ricardo.mengfuqiao.core.security.SecurityAuditContext
 import com.ricardo.mengfuqiao.core.security.SecurityEventRecord
+import com.ricardo.mengfuqiao.data.icons.IconPackStore
 import com.ricardo.mengfuqiao.data.prefs.AppSettings
 import com.ricardo.mengfuqiao.ui.components.LaClaveSegmentedControl
 import com.ricardo.mengfuqiao.ui.components.LaClaveSwitch
@@ -208,6 +211,40 @@ fun SettingsScreen(
     onSecurityCenterOpened: (String) -> Unit = {}
 ) {
     var showSecurityCenter by remember { mutableStateOf(false) }
+    // v2.2.0 图标包导入：SAF 选 zip，纯本地解析，选中图标随加密备份保存
+    val iconPackContext = LocalContext.current
+    var importedIconCount by remember {
+        mutableStateOf(IconPackStore.count(iconPackContext))
+    }
+    val iconPackScope = androidx.compose.runtime.rememberCoroutineScope()
+    val iconPackLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            iconPackScope.launch {
+                val result = kotlinx.coroutines.withContext(
+                    kotlinx.coroutines.Dispatchers.IO
+                ) {
+                    runCatching {
+                        val bytes = iconPackContext.contentResolver
+                            .openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("无法读取文件")
+                        IconPackStore.importZip(iconPackContext, bytes)
+                    }
+                }
+                result.onSuccess { r ->
+                    importedIconCount = IconPackStore.count(iconPackContext)
+                    onShowAlert(
+                        "图标包「${r.packName}」导入成功：${r.imported} 个图标" +
+                            if (r.skipped > 0) "，跳过 ${r.skipped} 个" else "",
+                        true
+                    )
+                }.onFailure { e ->
+                    onShowAlert("图标包导入失败：${e.message ?: "格式不正确"}", true)
+                }
+            }
+        }
+    }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val isDark = when (settings.themeMode) {
         "dark" -> true
@@ -612,6 +649,38 @@ fun SettingsScreen(
                 isDark = isDark,
                 onClick = onOpenSmartConvert
             )
+            SettingsDivider(isDark)
+            SettingActionRow(
+                icon = Icons.Rounded.Image,
+                iconTint = Color(0xFF34C759),
+                title = "导入图标包",
+                subtitle = if (importedIconCount > 0) {
+                    "已导入 $importedIconCount 个图标 · 选择图标时可搜索选用"
+                } else {
+                    "选择 .zip 图标包 · 纯本地导入，不联网"
+                },
+                isDark = isDark,
+                onClick = {
+                    iconPackLauncher.launch(
+                        arrayOf("application/zip", "application/x-zip-compressed", "*/*")
+                    )
+                }
+            )
+            if (importedIconCount > 0) {
+                SettingsDivider(isDark)
+                SettingActionRow(
+                    icon = Icons.Rounded.Image,
+                    iconTint = Color(0xFFFF3B30),
+                    title = "清空图标包",
+                    subtitle = "删除已导入的 $importedIconCount 个图标（已选用的条目图标不受影响）",
+                    isDark = isDark,
+                    onClick = {
+                        IconPackStore.clearAll(iconPackContext)
+                        importedIconCount = 0
+                        onShowAlert("图标包已清空", true)
+                    }
+                )
+            }
         }
 
         ExemptLargeOnlyFontScale {

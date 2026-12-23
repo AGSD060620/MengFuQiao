@@ -1323,6 +1323,7 @@ private fun TotpEditorSheet(
 
     if (showIconPicker) {
         var pickerQuery by remember { mutableStateOf("") }
+        val pickerContext = androidx.compose.ui.platform.LocalContext.current
         val pickerBrands = remember(pickerQuery) {
             val q = pickerQuery.trim().lowercase()
             if (q.isEmpty()) {
@@ -1334,6 +1335,15 @@ private fun TotpEditorSheet(
                         brand.aliases.any { it.lowercase().contains(q) }
                 }
             }
+        }
+        // v2.2.0 图标包图标：与内置图标一起搜索，选中后以自定义图标存入条目
+        val pickerImported = remember(pickerQuery) {
+            val q = pickerQuery.trim().lowercase()
+            com.ricardo.mengfuqiao.data.icons.IconPackStore.list(pickerContext)
+                .filter { icon ->
+                    q.isEmpty() || icon.name.lowercase().contains(q) ||
+                        icon.aliases.any { it.lowercase().contains(q) }
+                }
         }
         TopSheet(onDismissRequest = { showIconPicker = false }) {
             Column(
@@ -1358,6 +1368,43 @@ private fun TotpEditorSheet(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.height(420.dp)
                 ) {
+                    gridItems(pickerImported) { icon ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .totpGlass(RoundedCornerShape(16.dp), shadowElevation = 3.dp)
+                                .clickable {
+                                    val b64 = com.ricardo.mengfuqiao.data.icons
+                                        .IconPackStore.base64Of(pickerContext, icon)
+                                    if (b64 != null) {
+                                        customIconBase64 = b64
+                                        iconId = null
+                                        if (title.isBlank()) title = icon.name
+                                        if (issuer.isBlank()) issuer = icon.name
+                                    }
+                                    showIconPicker = false
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            BrandIconView(
+                                title = icon.name,
+                                fallbackColorHex = null,
+                                size = 46.dp,
+                                iconBase64 = remember(icon.relativePath) {
+                                    com.ricardo.mengfuqiao.data.icons
+                                        .IconPackStore.base64Of(pickerContext, icon)
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${icon.name} · 图标包",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                     gridItems(pickerBrands) { brand ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

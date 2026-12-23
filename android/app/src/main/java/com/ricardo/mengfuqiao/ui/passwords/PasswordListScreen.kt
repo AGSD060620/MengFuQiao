@@ -273,6 +273,7 @@ fun PasswordListScreen(
     onSetPasswordVisible: (Long, Boolean) -> Unit,
     onEditNote: (Long) -> Unit,
     onAddWithBrand: (BrandIcon?) -> Unit,
+    onAddWithImportedIcon: (String, String, String?) -> Unit = { _, _, _ -> },
     onCopyAccount: (PassNoteDto) -> Unit,
     onCopyPassword: (PassNoteDto) -> Unit,
     onToggleFavorite: (PassNoteDto) -> Unit,
@@ -998,17 +999,77 @@ fun PasswordListScreen(
     }
 
     if (showBrandPicker) {
+        var brandQuery by remember { mutableStateOf("") }
+        val brandPickerContext = androidx.compose.ui.platform.LocalContext.current
+        val filteredBrands = remember(brandQuery) {
+            val q = brandQuery.trim().lowercase()
+            if (q.isEmpty()) BrandIcons.ALL else BrandIcons.ALL.filter { brand ->
+                brand.name.lowercase().contains(q) ||
+                    brand.id.toString() == q ||
+                    brand.aliases.any { it.lowercase().contains(q) }
+            }
+        }
+        val filteredImported = remember(brandQuery) {
+            val q = brandQuery.trim().lowercase()
+            com.ricardo.mengfuqiao.data.icons.IconPackStore.list(brandPickerContext)
+                .filter { icon ->
+                    q.isEmpty() || icon.name.lowercase().contains(q) ||
+                        icon.aliases.any { it.lowercase().contains(q) }
+                }
+        }
         TopSheet(onDismissRequest = { showBrandPicker = false }) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("选择应用或公司", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = brandQuery,
+                    onValueChange = { brandQuery = it },
+                    placeholder = { Text("搜索品牌或编号，如 微信 / 1004") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = pwGlassFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.height(420.dp)
                 ) {
-                    items(BrandIcons.ALL) { brand ->
+                    items(filteredImported) { icon ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .pwGlass(RoundedCornerShape(16.dp), shadowElevation = 3.dp)
+                                .clickable {
+                                    showBrandPicker = false
+                                    onAddWithImportedIcon(
+                                        icon.name, icon.category,
+                                        com.ricardo.mengfuqiao.data.icons.IconPackStore
+                                            .base64Of(brandPickerContext, icon)
+                                    )
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            BrandIconView(
+                                title = icon.name, fallbackColorHex = null, size = 46.dp,
+                                iconBase64 = remember(icon.relativePath) {
+                                    com.ricardo.mengfuqiao.data.icons.IconPackStore
+                                        .base64Of(brandPickerContext, icon)
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${icon.name} · 图标包",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    items(filteredBrands) { brand ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier

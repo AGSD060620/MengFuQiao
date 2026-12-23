@@ -1516,6 +1516,22 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** 从图标包选择图标后新建：预填标题/分类，图标以自定义图标存入条目随备份保存 */
+    fun openEditorWithImportedIcon(title: String, category: String, iconBase64: String?) {
+        openEditor(null)
+        _uiState.update { state ->
+            val draft = state.editorDraft ?: return@update state
+            state.copy(
+                editorDraft = draft.copy(
+                    title = title,
+                    selectedCategory = category.ifBlank { draft.selectedCategory },
+                    iconBase64 = iconBase64,
+                    iconId = null
+                )
+            )
+        }
+    }
+
     fun updateEditorDraft(draft: EditorDraft) {
         _uiState.update {
             if (!it.isEditorOpen) it else it.copy(editorDraft = draft)
@@ -1884,10 +1900,10 @@ class LaClaveViewModel(application: Application) : AndroidViewModel(application)
                 val payload = withContext(Dispatchers.Default) {
                     BackupCryptoService.exportModernBackup(notesSnapshot, pwdChars)
                 }
-                val today = java.text.SimpleDateFormat(
-                    "yyyy-MM-dd", java.util.Locale.US
+                val stamp = java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmm", java.util.Locale.US
                 ).format(java.util.Date())
-                val fileName = "LaClave_$today.laclave"
+                val fileName = "AGSD-backup-$stamp.laclave"
                 exportPayloadMutex.withLock {
                     pendingExportContent = payload
                     pendingExportItemCount = notesSnapshot.size
